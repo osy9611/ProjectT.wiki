@@ -19,9 +19,8 @@ Project J에서는 Jenkins를 활용하여 Unity 빌드를 간단히 구현했�
     - FireBaseBuildSetting()을 통해 Firerbase용 Addressable 프로파일 설정
     - Firebase 빌드를 위한 별도 Addressable 설정을 적용
         - Firebase 주소는 gs:// 형식으로 되어있어 Unity에서 지원하지 않는 URL 형식이다. Addressable 빌드로 나온 파일을 올리려면 별도의 우회 방법을 사용해야한다.
-        - 우회 관련 툴은 아래 링크를 적용하였다.
-        
-        [RobinBird Studios / Libraries / Unity Plugins / Firebase Tools · GitLab](https://gitlab.com/robinbird-studios/libraries/unity-plugins/firebase-tools)
+        - 우회 관련 툴은 아래 링크를 적용하였다.<br/>
+           [RobinBird Studios / Libraries / Unity Plugins / Firebase Tools · GitLab](https://gitlab.com/robinbird-studios/libraries/unity-plugins/firebase-tools)
         
     - 주요 코드
         
