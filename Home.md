@@ -12,6 +12,7 @@ Project T는 Project J의 기존 시스템을 개선하고 확장하기 위해 �
 | [ BuildSystem](https://github.com/osy9611/ProjectT/wiki/Build-System) | Firebase를 이용한 Addressable Build 및 빌드 시스템 세분화 |
 | [ UISystem](https://github.com/osy9611/ProjectT/wiki/UI-System) | UI 계층 구조 최적화 |
 | [ SceneManager](https://github.com/osy9611/ProjectT/wiki/SceneManager) | Scene 유지보수 및 확장성 개선 |
+| [ Client Local Storage](https://github.com/osy9611/ProjectT/wiki/Client-Local-Storage) | 클라이언트 데이터의 저장 및 로드를 담당하는 로컬 스토리지 시스템 |
 
 ##  프로젝트 목표
 1. Proejct J 시스템 개선
