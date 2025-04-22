@@ -1,4 +1,3 @@
-작성중
 # SkillSystem
 
 <aside>
