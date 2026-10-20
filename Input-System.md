@@ -9,7 +9,8 @@ Actor마다 입력 에셋을 복제해 쓰던 Controller를 단일 `InputManager
 ### 개요
 
 - 입력은 `Global.Input` 하나가 소유한다. 대상은 콘솔 패드와 주 유저 1명이며, PC 키보드·마우스는 개발·검증용으로 함께 지원한다.
-- Actor는 `InputContext`를 한 번 `RegisterInputContext`하면 된다. 활성화·비활성화, 풀 반납, 씬 종료에 맞춰 등록과 해제가 자동으로 처리된다.
+- Actor는 `RegisterInputContext`로 `InputContext`를 등록한다. Controller 추가와 분리는 활성화·비활성화, 풀 반납, 파괴에 맞춰 `ComBaseActor`가 한다. `OnInit`에서 만든 컨텍스트는 `OnDestroy`가 최종 분리하고, `OnEnter`에서 만든 컨텍스트는 같은 스폰의 `OnRelease`에서 `UnregisterInputContext`를 호출한다.
+- 공개 진입점은 `Global.Input.AddContext`와 `Global.Input.RemoveContext`다. `InputManager.Controller`와 `Controller.AddContext`·`RemoveContext`는 internal이다.
 - 컨텍스트는 우선순위 순으로 입력을 받고, `consume`이면 아래 컨텍스트에 전달하지 않는다.
 - 모든 입력 허용 조건은 `ApplyInputStateInternal` 한 곳에서 계산한다.
   - 게임 입력 = 씬 허용 && !UI 포커스 && !장치 분실 && !전환 프레임
@@ -30,10 +31,10 @@ Actor마다 입력 에셋을 복제해 쓰던 Controller를 단일 `InputManager
 
 | 구성 요소 | 책임 |
 | --- | --- |
-| `InputManager` | `InputSystem.actions` 사용, 주 유저 `InputUser` 페어링·자동 전환·분실 판정, EventSystem과 `InputSystemUIInputModule` 소유, 입력 게이팅, Switch 확인/취소 교체 |
-| `Controller` | `Player` 맵 전용. 등록된 `InputContext`에 우선순위·소비 규칙으로 입력을 전달하고, 비활성화 시 `onReset`을 호출 |
+| `InputManager` | 공개 진입점 `AddContext`·`RemoveContext`·`SetInputAllowed`. `InputSystem.actions` 사용, 주 유저 `InputUser` 페어링·자동 전환·분실 판정, EventSystem과 `InputSystemUIInputModule` 소유, 입력 게이팅, Switch 확인/취소 교체 |
+| `Controller` | `Player` 맵 전용 sealed 클래스. `InputManager`가 internal로 소유한다. 등록된 `InputContext`에 우선순위·소비 규칙으로 입력을 전달하고, 비활성화 시 `onReset`을 호출 |
 | `InputContext` | 행동 묶음(이름·우선순위). `Bind(path, callback, events, consume, onReset)` |
-| `ComBaseActor` | 자신의 컨텍스트 목록 보유. 활성화 시 Controller에 추가, 비활성화·반납·파괴 시 분리 |
+| `ComBaseActor` | 자신의 컨텍스트 목록 보유. 활성화 시 `Global.Input.AddContext`로 추가, 비활성화·반납·파괴 시 `context.Owner`에서 분리 |
 | `UIContainer` | 보이는 Static 최상단이 바뀌면 `SetUIFocused` 호출, 패드 선택 대상 지정·복원 |
 | `SceneManager` | 전환 중 `Global.Input.SetInputAllowed(false)` |
 
@@ -47,7 +48,7 @@ Global.Input (InputManager, 가장 먼저 등록 → Global.Awake 안에서 Read
  │    UI 모듈   = 씬 허용
  │    UI 탐색   = UI 포커스 && 포커스 다음 프레임 && !전환 프레임
  └─ Controller (Player 맵, InputContext 우선순위 전달)
-        ▲ 활성화 시 등록 / 비활성화·해제 시 제거 (ComBaseActor)
+        ▲ AddContext·RemoveContext (ComBaseActor 활성화 시 추가 / 비활성화·해제 시 context.Owner에서 제거)
 UIContainer  ── 보이는 Static 최상단 변화 → SetUIFocused + 패드 선택
 SceneManager ── 전환 잠금 → SetInputAllowed
 ```
@@ -159,30 +160,35 @@ internal void Release()
 | [`020a21ec`](https://github.com/osy9611/ProjectT/commit/020a21ec05acc22719c025863c13d100e82d437f) | 2단계: EventSystem과 UI 모듈을 InputManager로 통합하고 Title·Download·Test 씬의 EventSystem을 제거했다. UI 포커스로 게임 입력을 막고, `firstSelected`와 `sendNavigationEvents`를 적용했다 |
 | [`4bcdd06c`](https://github.com/osy9611/ProjectT/commit/4bcdd06c6aaa36aa2d6889fefd0a6f37309e708e) | 3·4단계: `InputUser` 페어링, 장치 자동 전환과 전환 프레임 차단, 분실·복구 통지, Switch 확인/취소 교체. 키보드까지 바뀌지 않도록 UI Submit/Cancel에 패드 전용 바인딩을 따로 뺐다 |
 | [`9be754d1`](https://github.com/osy9611/ProjectT/commit/9be754d1b8f8849b1ff8848eca5d8ffc114e84bb) | catch 규칙 적용: `ErrorCollector`/`AggregateException`을 없애고 "상태 먼저, 콜백 나중" 순서로 일관성을 지켰다. 공개 API는 바뀌지 않았다 |
+| [`d23c453d`](https://github.com/osy9611/ProjectT/commit/d23c453db96b1cc1877789c96c4337d6bd92771f) | P0 프로브가 게임 뷰 포커스와 관계없이 Gamepad 입력을 처리하도록 고쳤다 |
+| [`988dc96e`](https://github.com/osy9611/ProjectT/commit/988dc96e01710306946edfa8d99704b347bad1b7) | 공개 진입점을 `Global.Input.AddContext`/`RemoveContext`로 옮기고 `Controller`의 같은 메서드를 internal로 내렸다. `InputContext.Actor`를 지우고 다른 곳에 등록된 컨텍스트는 `Owner`로 판정한다. `Controller`를 sealed로 바꿨다 |
+| [`0c5c65a7`](https://github.com/osy9611/ProjectT/commit/0c5c65a74fc59e301a222b4e7bd2de955792cddc) | Input 테스트의 리플렉션 단언을 등록 여부와 입력 전달 관찰로 바꿨다 |
 
 **결정과 이유**
 - **Input을 가장 먼저 등록했다.** 별도 대기 로직 없이 Actor 활성화 시점에 `Global.Input`이 Ready임을 보장하는 가장 단순한 방법이다.
 - **에셋을 복제하지 않고 `InputSystem.actions`를 직접 쓴다.** 페어링 상태를 Actor·씬보다 오래 유지하려면 에셋 소유자가 하나여야 한다.
 - **씬 잠금 기본값을 "허용"으로 바꿨다(1단계 판단 번복).** 기본값이 차단이면 부팅 씬이 SceneManager 전환 없이 UI 버튼으로만 나가기 때문에 빠져나갈 수 없었다.
-- **같은 컨텍스트를 두 Actor가 등록하면 예외로 막는다.** 한쪽 해제가 다른 쪽 입력을 조용히 지우는 버그를 막는다.
-- **기각: InputManager 분리(235줄).** 분실·포커스 상태를 공유하는 단일 게이팅이 핵심이라 지금 나누면 연동 비용만 생긴다.
+- **이미 Controller에 붙은 컨텍스트(`context.Owner != null`)의 등록은 예외로 막는다.** 한쪽 해제가 다른 쪽 입력을 조용히 지우는 버그를 막는다. 비활성 Actor의 컨텍스트는 Controller에 붙어 있지 않으므로 비활성 Actor끼리의 공유는 막지 못한다. 컨텍스트를 Actor끼리 공유하지 않는다.
+- **기각: InputManager 분리(현재 245줄).** 분실·포커스 상태를 공유하는 단일 게이팅이 핵심이라 지금 나누면 연동 비용만 생긴다.
 - **기각: `UnregisterInputContext` 제거.** 탑승처럼 런타임에 컨텍스트를 교체하는 Actor 작성자용 공개 API다.
 - **기각: PC 포인터 이동으로 장치 전환.** PC 개발용 편의라 넣지 않았다.
 
 ### 검증
 
-| 대상 | 결과 (기록값) |
+| 대상 | 결과 (현재 기준선) |
 | --- | --- |
-| `Tools/LifecycleTests` | 3·4단계 후 174, catch 규칙 적용 후 193 통과(현재 전체 246). 실제 Controller·InputContext·Actor 소스를 컴파일 |
-| `Tools/UITests` | 입력 9/9, 수명 37/37 |
-| `Tools/PlayModeTests` (FeatureSample, 가상 Gamepad) | 107/107. 포커스된 Static UI에서 Gamepad South가 게임 Jump로 가지 않고 UI/Submit으로 처리됨 |
+| `Tools/run-tests.ps1` | ALL PASSED: 10 test runs. `Tools/LifecycleTests`는 실제 Controller·InputContext·Actor 소스를 컴파일한다 |
+| Unity Test Runner `P0FeatureSample` (가상 Gamepad) | pass=103. 포커스된 Static UI에서 Gamepad South가 게임 Jump로 가지 않는지 검사한다 |
 
-새로 보장한 동작마다 이전 순서로 되돌렸을 때 테스트가 실패하는지 확인했다(뮤테이션 검증).
+새로 보장한 동작마다 이전 순서로 되돌렸을 때 테스트가 실패하는지 확인했다(뮤테이션 검증). 실행 방법과 전체 수치는 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 
 - 콘솔 실기 미검증: 패드 연결 해제·재연결, Switch 버튼 위치
 - 플랫폼 유저 연동(PS5·Xbox 초기 유저, Switch 컨트롤러 설정 화면)
 - 분실 시 일시정지 UI, 장치별 버튼 아이콘
-- Title·Download 씬 버튼의 UIManager 위젯 이전
-- 부팅 씬 구성(Global이 `Test.unity`에만 있음)
+- Title·Download 씬에 직접 배치한 버튼은 Static UI가 아니어서 패드로 조작할 수 없다.
+- P0 프로브는 컨텍스트 누수를 Actor 기준으로 센다. Actor 밖에서 등록한 컨텍스트의 누수는 잡지 못한다.
+- 부팅 씬 구성(Global이 `Test.unity`, `FeatureSample.unity`, `TurnBattleSample.unity`에 있음)
+
+전체 목록은 [Open Issues](https://github.com/osy9611/ProjectT/wiki/Open-Issues)에 있다.

@@ -16,8 +16,11 @@
 - [Sound](https://github.com/osy9611/ProjectT/wiki/Sound)
 - [Actor](https://github.com/osy9611/ProjectT/wiki/Actor)
 - [Skill System](https://github.com/osy9611/ProjectT/wiki/Skill-System)
-- [Client Local Storage](https://github.com/osy9611/ProjectT/wiki/Client-Local-Storage)
 
 **도구**
 - [TableGenerator](https://github.com/osy9611/ProjectT/wiki/TableGenerator)
 - [Build System](https://github.com/osy9611/ProjectT/wiki/Build-System)
+
+**검증과 과제**
+- [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)
+- [Open Issues](https://github.com/osy9611/ProjectT/wiki/Open-Issues)

@@ -74,29 +74,7 @@ Client/Assets/Script/
 └─ Actor/ComBaseActor.cs       IAbilityOwner 구현, 생명주기 연동
 ```
 
-```mermaid
-flowchart LR
-    subgraph Game["게임 코드"]
-        Actor["ComBaseActor<br/>IAbilityOwner"]
-        Adapter["SkillAdapter<br/>SkillDefinitions · Action_*"]
-        Table["DesignTable · Global.Table"]
-    end
-    subgraph Core["AbilitySystem 코어"]
-        Agent["SkillAgent"]
-        SAC["SkillActionController<br/>BaseSkillAction"]
-        EC["EffectController<br/>EffectBehavior"]
-        Status["Status · StatId"]
-        Defs["SkillDefinition<br/>EffectDefinition · SkillTag"]
-    end
-    Actor -->|"Open · Tick · Cancel · Release"| Agent
-    Actor --> Status
-    Agent --> SAC
-    Agent --> EC
-    EC -->|"수정자 · 자원 피해"| Status
-    SAC -->|"ApplyEffects"| Agent
-    Adapter -->|"정의 생성"| Defs
-    Adapter --> Table
-```
+![스킬 시스템 구조](images/structure.svg)
 
 | GAS | ProjectT |
 | --- | --- |
@@ -112,78 +90,82 @@ flowchart LR
 
 **스킬 발동**
 
-```mermaid
-flowchart TD
-    A["ActivateSkill(id)"] --> B{"등록 열림 · 등록됨 · Idle?"}
-    B -- 아니오 --> X["무시"]
-    B -- 예 --> C{"BlockedTags 보유?"}
-    C -- 예 --> X
-    C -- 아니오 --> D{"CanActivate<br/>쿨다운 · 비용"}
-    D -- 실패 --> X
-    D -- 통과 --> E["Activate()"]
-    E --> F["Commit()<br/>쿨다운 시작 · 비용 차감"]
-    F --> G{"CancelledByTags 보유<br/>또는 Activate 중 비활성화?"}
-    G -- 예 --> H["Cancel · 이벤트 없음"]
-    G -- 아니오 --> I["OnSkillActivated"]
-    I --> J["End() / Cancel()"]
-    J --> K["OnEnd(SkillEndReason)"]
-    K --> L["OnSkillEnded(def, reason)"]
-```
+![스킬 발동 흐름](images/skill_activation.svg)
 
 - 발동·종료 알림은 한 발동에 한 쌍이고 종료는 항상 발동 뒤에 나간다. 같은 스킬의 재발동·연계는 `OnSkillEnded`에서 한다.
 - `SkillEndReason`은 `Completed`(`End()`)와 `Cancelled`(`Cancel()`, 태그·정리 취소 포함) 두 값이다.
-- 콜백(`Activate`, `Commit`, 알림)에서 Actor가 반납되면 이후 단계(비용 차감, 알림)를 다음 스폰에 적용하지 않는다. 판정은 `IsReleasedSinceInternal`로 통일했다.
+- 발동 직후 `CancelledByTags`를 가졌거나 발동 중 비활성화되면 `Cancel()`하고 발동·종료 이벤트를 모두 내지 않는다. 비활성화는 `CanActivate()` 전에 기록한 `DeactivationCount`와 비교해 판정한다. 쿨다운과 비용은 이미 소모된다.
+
+**호출 중 반납 거부**
+
+스킬·효과 호출이나 Status 알림 중에는 Actor를 반납할 수 없다. 콜백에서 반납되면 진행 중인 순회가 정리된 상태나 다음 스폰의 상태를 다루기 때문이다. 반납은 호출이 끝난 뒤(틱 뒤의 `OnUpdate`, 호출 반환 뒤) 한다.
+
+- `SkillAgent`는 `ActivateSkill`, `CancelSkill`, `ApplyEffect`, `RemoveEffect`, 틱, 비활성화 취소, 정리, 스킬의 `End`·`Cancel`·`ApplyEffects`를 호출 깊이(`callDepth`)로 센다. `Status`는 스탯·자원 알림 동안 센다.
+- 호출 중(`IsInCall`) `SkillAgent.ReleaseInternal()`과 `Status.ReleaseInternal()`은 `InvalidOperationException`을 던진다.
+- `IPoolable.OnReturn`도 스폰 전환 중(`Entering`, `Ending`, `Destroying`), 비활성화 중(`Deactivating`), 스킬·효과·Status 호출 중, 실패 상태(`Faulted`, `EndFaulted`)이면 예외를 던진다.
+- 그래서 발동 단계 사이에 반납 여부를 다시 확인하지 않는다. 이전의 반납 횟수 비교(`IsReleasedSinceInternal`, `ReleaseCount`)는 삭제했다.
 
 **효과**
+
+![효과 생명주기](images/effect_lifecycle.svg)
 
 | 항목 | 동작 |
 | --- | --- |
 | 지속 정책 | `Instant`: 1회 실행, 등록 안 함 · `Duration`: 기간 후 만료 · `Infinite`: 제거 전까지 유지 |
-| 주기 | 적용 시점(0초)부터 실행, 실행 횟수 = ⌊Duration / Period⌋. Refresh 시 주기 위상 유지 |
+| 주기 | 적용 시점(0초)부터 실행, 실행 횟수 = ⌊Duration / Period + 1e-4⌋. Refresh 시 주기 위상 유지 |
 | 수정자·태그 | 적용 중 스탯 수정자와 태그 부여. 제거 시 효과 단위로 회수. 태그 겹침은 카운트로 유지 |
 | 중첩 | `Refresh`(지속 재시작) · `Ignore` · `Stack`(상한까지 수정자·피해 누적) |
-| 제거 | 만료·`RemoveEffect(handle)`·정리가 모두 하나의 제거 경로를 거친다. 사유 `Expired`/`Removed`/`Released` |
+| 적용 실패 | Status·피해 자원은 아무것도 바꾸기 전에 확인한다. `OnApply`가 실패하면 효과는 등록되지 않고, 이미 건 수정자·태그는 반납 정리가 비운다 |
+| 제거 | 만료·`RemoveEffect(handle)`·정리가 모두 하나의 제거 경로를 거친다. 목록에서 떼기 → `OnRemove(reason)` → 태그 회수 → 수정자 제거 → `OnEffectRemoved`. 사유 `Expired`/`Removed`/`Released` |
+| `OnRemove` 실패 | 태그·수정자 회수와 `OnEffectRemoved` 없이 예외가 전파된다. 효과는 이미 목록에서 떨어졌고, 남은 태그·수정자는 반납 정리가 비운다 |
 | 시전자 | 적용 시점의 `SpawnSerial`을 기록. 시전자가 반납·재스폰·파괴되면 피해 계산의 source는 null |
 
 **스탯**: Override가 있으면 그 값, 없으면 `max(Base + ΣAdd, 0) × max(1 + Σ(Mul − 1), 0)`. 자원(예: Hp ↔ MaxHp)은 상한 스탯 사이로 제한된다.
 
 **Actor 연동**
 
+![ComBaseActor 생명주기 연동](images/actor_lifecycle.svg)
+
 | `ComBaseActor` 시점 | 호출 |
 | --- | --- |
 | `OnInit` | `AddSkillAgent()`, `AddStatus()` (필요한 Actor만) |
 | `Spawn` → `OnEnter` 전 | `OpenInternal`. `OnEnter`에서 `GiveSkill`·`ApplyEffect` 가능 |
-| `Update` (Active) | `TickInternal(dt)`: 효과 → 스킬 `OnUpdate`·쿨다운. 파생 `OnUpdate`보다 먼저 |
+| `Update` | `Active`이고 `AutoTickSkills`가 true면 `TickInternal(Time.deltaTime)`: 효과 → 스킬 `OnUpdate`·쿨다운. 그 뒤에도 `Active`면 파생 `OnUpdate` |
+| `TickSkills(float)` | `Active`일 때만 `TickInternal`. `AutoTickSkills => false`인 Actor의 수동 경로로, `TurnUnit`은 턴이 끝날 때 `TickSkills(1f)`를 호출한다 |
 | 비활성화 | `CancelActiveSkillsInternal`. 파생 `Disable`보다 먼저 |
 | 반납·파괴 | `SkillAgent.ReleaseInternal` → `Status.ReleaseInternal` → 파생 `OnRelease` |
 
 - 정리할 때는 등록을 먼저 닫는다. 정리 콜백에서 등록하면 다음 스폰으로 넘어가기 때문이다.
-- 턴제처럼 프레임 시간과 다른 단위가 필요하면 `AutoTickSkills`를 false로 두고 `TickSkills`로 직접 진행한다.
+
+**실패 상태**
+
+`ComBaseActor`는 생명주기 단계가 실패하면 롤백하지 않고 상태(`ActorState`)를 격리한 뒤 파괴로 정리한다.
+
+| 상태 | 원인 | 처리 |
+| --- | --- | --- |
+| `EnterFailed` | `OnEnter` 실패 | 활성화하지 않는다. 반납·파괴가 정리한다 |
+| `Faulted` | 비활성화 중 실패. 스킬 취소 실패 포함 | 반납·스폰·재활성화를 거부하고, 파괴가 스폰을 끝낸다 |
+| `EndFaulted` | 스폰 종료(반납 정리) 중 실패. `OnRemove`·`OnEnd` 실패 포함 | 반납·스폰을 거부한다. 파괴에서 다시 정리하지 않는다 |
+
+틱과 `OnUpdate`의 실패는 Actor를 격리하지 않고 `Active`로 둔다. 다른 Actor에 건 효과의 실패도 이 경로로 올라오므로, 여기서 격리하면 실패하지 않은 Actor가 격리된다. 남은 태그와 수정자는 반납·파괴 정리가 비우고, 보고는 Unity 실행 경계가 한다.
 
 ### 주요 코드
 
-발동 판정. `CanActivate` → `Activate` → `Commit` 사이마다 반납 여부를 확인하고, 발동 직후 취소된 발동은 이벤트를 내지 않는다.
+발동 판정. `CanActivate()` 전에 비활성화 횟수를 기록하고, 발동 직후 취소된 발동은 이벤트를 내지 않는다. 호출 중 반납을 거부하므로 단계 사이에 반납을 확인하지 않는다.
 
 ```csharp
 // Client/Assets/Script/AbilitySystem/Skill/Action/BaseSkillAction.cs
 internal bool TryActivateInternal()
 {
-    // CanActivate의 부작용으로 반납·비활성화되는 경우도 잡도록 판정 전에 기록한다.
-    int releases = agent.ReleaseCount;
+    // CanActivate의 부작용으로 비활성화되는 경우도 잡도록 판정 전에 기록한다.
     int deactivations = agent.DeactivationCount;
     if (!CanActivate())
         return false;
 
     State = SkillActionState.Activating;
     Activate(); //실제 발동(애니메이션 판정 등)
-    // Activate에서 Actor가 반납되면 다음 스폰의 자원을 차감하지 않도록 Commit하지 않는다.
-    if (agent.IsReleasedSinceInternal(releases))
-        return false;
-
     Commit();   //쿨타임 적용, 자원 차감 등
-    // ...
-    if (agent.IsReleasedSinceInternal(releases))
-        return false;
+
     // ...
     if (State == SkillActionState.Activating && (deactivations != agent.DeactivationCount || agent.HasAnyTagInternal(Spec.Definition.CancelledByTags)))
     {
@@ -193,6 +175,25 @@ internal bool TryActivateInternal()
     }
 
     return true;
+}
+```
+
+호출 중 반납 거부. 공개 API와 틱은 `EnterCallInternal()`로 호출 깊이를 올린다.
+
+```csharp
+// Client/Assets/Script/AbilitySystem/Skill/SkillAgent.cs
+internal void ReleaseInternal()
+{
+    if (IsInCall)
+        throw new InvalidOperationException("[SkillAgent] Cannot release during a skill or effect call.");
+
+    using var scope = EnterCallInternal();
+    // 정리 콜백(OnRemove, Cancel)에서 등록하면 다음 스폰으로 넘어가거나 조용히 버려지므로 정리 전에 닫는다.
+    isOpen = false;
+    effectController.ReleaseAll();
+    actionController.ReleaseAll();
+    // ...
+    tagCounts.Clear();
 }
 ```
 
@@ -245,7 +246,7 @@ protected override void OnEnter()
 
 ### 리팩토링 기록
 
-| 단계 | 내용 | SkillTests |
+| 단계 | 내용 | SkillTests (당시값) |
 | --- | --- | --- |
 | P0 | 등록 필터, 지연 초기화, `End()` 호출, 순회 중 제거, 중복 대여 결함 수정 | 11 |
 | P1 | `ComBaseActor` 생명주기에 `SkillAgent`를 opt-in으로 연결. 버프 시간을 deltaTime 하나로 통일, 해제 경로 단일화 | 24 |
@@ -259,30 +260,37 @@ protected override void OnEnter()
 | M5 | 스킬의 Effects·Costs·ActionFactory, 이벤트, 캡슐화. 코어의 리플렉션 제거 | 166 |
 | M6 | `IAbilityOwner`, 스폰 번호로 시전자 판정, `OnEnd` 확장 지점 | 170 |
 | 리뷰 | 반납 판정을 `IsReleasedSinceInternal`로 통일, `OnEnd`/`OnSkillEnded`를 bool에서 `SkillEndReason`으로 | 170 |
+| 10-18 | 호출 중 반납 거부(`callDepth`·`IsInCall`). `IsReleasedSinceInternal`·`ReleaseCount` 삭제 | - |
+| 10-18 | `ComBaseActor` 상태를 `ActorState` enum 하나로 통합(`EnterFailed`, `Faulted`, `EndFaulted`). M3의 `ActorState`와 다른 타입 | - |
+| 10-20 | `OnRemove` 실패 시 회수·`OnEffectRemoved` 없이 전파하는 계약을 주석과 테스트 단언으로 고정 | - |
+| 10-20 | 틱·`OnUpdate` 실패를 격리하지 않는 계약을 `ComBaseActor.Update` 주석으로 고정 | 151 (10-21) |
 
-커밋: [`e6af017`](https://github.com/osy9611/ProjectT/commit/e6af0172159d7ab697b06c000703ecfd24a2c451)(P0~P1b), [`381e279`](https://github.com/osy9611/ProjectT/commit/381e279be2de98bfb8cc7a6545920e0aebd414ae)(P2~M5), [`ca39853`](https://github.com/osy9611/ProjectT/commit/ca39853debda5afff42dc53eef542b277730a56a)(M6, 리뷰 반영, `AbilitySystem` 폴더 이동, 턴제 샘플), [`f9decf6`](https://github.com/osy9611/ProjectT/commit/f9decf64ef6dba7b58d6af13633fead3a6e50264)(SampleActor에 Skill·Status 연결)
+커밋: [`e6af017`](https://github.com/osy9611/ProjectT/commit/e6af0172159d7ab697b06c000703ecfd24a2c451)(P0~P1b), [`381e279`](https://github.com/osy9611/ProjectT/commit/381e279be2de98bfb8cc7a6545920e0aebd414ae)(P2~M5), [`ca39853`](https://github.com/osy9611/ProjectT/commit/ca39853debda5afff42dc53eef542b277730a56a)(M6, 리뷰 반영, `AbilitySystem` 폴더 이동, 턴제 샘플), [`f9decf6`](https://github.com/osy9611/ProjectT/commit/f9decf64ef6dba7b58d6af13633fead3a6e50264)(SampleActor에 Skill·Status 연결), [`69bb58e`](https://github.com/osy9611/ProjectT/commit/69bb58e5e7d10cd2659cd53fa7c823a3d8421fa1)(호출 중 반납 거부), [`54c1429`](https://github.com/osy9611/ProjectT/commit/54c142964cfe4f8158817e6077725fd2cb20ed0d)(ActorState), [`d531f01`](https://github.com/osy9611/ProjectT/commit/d531f015124784355fd6de90c0e33637bdace52b)(OnRemove 실패 계약), [`9e402af`](https://github.com/osy9611/ProjectT/commit/9e402af6c8f4467c33ffbb8637abf79aa1274dfa)(틱 실패 비격리)
 
 - **실행 클래스 등록: 리플렉션 → 팩토리**. 네임스페이스·어셈블리에 묶인 탐색을 없애고 IL2CPP 스트리핑 우려도 해소했다.
 - **버프 소유: 전역 풀 → `SkillAgent` 직접 소유**. 효과가 Actor보다 오래 살지 않으므로 종료 토큰·씬 전환 문제가 함께 사라졌다.
-- **정리 순서**: `SkillAgent` 정리 → 파생 `OnRelease`. 버프가 건 수정자·상태를 파생 클래스보다 먼저 회수해 이중 반환을 막는다.
+- **정리 순서**: `SkillAgent` 정리 → `Status` 정리 → 파생 `OnRelease`. 버프가 건 수정자·상태를 파생 클래스보다 먼저 회수해 이중 반환을 막는다.
 - **만료 후 재적용**: 만료가 확정된 효과를 다시 걸면 갱신하지 않고 항상 새로 등록한다.
 - **asmdef**: M6에서 코어를 asmdef로 분리했다가 2026-10-11에 제거했다. 현재 `Client/Assets` 아래 asmdef가 없고 코어 파일은 `Assembly-CSharp.csproj`에 포함된다. 코어 파일에 `UnityEngine`·`Global`·`DesignTable` 참조가 없는 것은 리뷰로 유지한다.
-- **기각·보류**: 공급자 인터페이스(두 번째 데이터 소스가 생기면 추가), `SkillEndReason.Released`(구분이 필요한 실행 클래스가 없음), 알림 큐(구독자가 샘플 2곳뿐).
+- **기각·보류**: 공급자 인터페이스(두 번째 데이터 소스가 생기면 추가), `SkillEndReason.Released`(구분이 필요한 실행 클래스가 없음), 알림 큐(당시 구독자가 샘플 2곳뿐).
 
 ### 검증
 
-| 테스트 | 결과 (기록값) |
+전체 테스트 구성과 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
+
+| 테스트 | 결과 (2026-10-21) |
 | --- | --- |
-| `Tools/SkillTests` (코어 + 어댑터) | 170/170 |
-| `Tools/TurnGameTests` (턴제 시나리오: 비용, 쿨다운, 중첩, 스턴, 채널링, 사망·재스폰, AI 전투) | 68/68 |
-| `Tools/LifecycleTests` (`ComBaseActor` 연동, `actor skill` 17개 포함) | 244/244 (리뷰 시점) |
-| `Tools/PlayModeTests` skill 단계 (SampleActor) | 13/13. 스폰 Hp·Atk, 발동·쿨다운, 버프·스턴 태그, 재스폰 초기화 |
+| `Tools/SkillTests` (코어 + 어댑터) | 151/151 |
+| `Tools/LifecycleTests` (`ComBaseActor` 연동, 스킬 연동은 `ActorSkillTests.cs`) | ALL PASSED |
+| Unity Test Runner `TurnBattleSample` (`TurnUnit` 수동 틱 경로) | pass=61 |
+| Unity Test Runner `P0FeatureSample` (`SampleActor` 발동, 쿨다운, 버프, 스턴, 재스폰) | pass=103 |
 
 ### 남은 과제
 
-- 실제 게임 Actor 연결(`AddSkillAgent`/`AddStatus` 사용처가 `SampleActor`뿐), 기본 스탯 변환 코드
+전체 목록은 [Open-Issues](https://github.com/osy9611/ProjectT/wiki/Open-Issues)에 있다. 스킬 시스템 항목은 다음과 같다.
+
+- 실제 게임 Actor 연결. `AddSkillAgent`/`AddStatus` 사용처가 `SampleActor`와 `TurnUnit`뿐이고, 기본 스탯 변환 코드가 없다
 - `Action_*` 실행 클래스 구현(현재 즉시 `End()`)
 - 테이블 열 추가: 태그, 비용, 중첩, 도트 피해량
 - 미구현: AbilityTask, EffectSpec, 계층형 태그, 면역, 사망 처리
-- `BaseSkillAction.cs`·`SkillActionController.cs` CP949 → UTF-8 전환 결정
 - IL2CPP 기기 빌드 미검증

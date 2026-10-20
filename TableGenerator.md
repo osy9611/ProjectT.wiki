@@ -169,7 +169,7 @@ public void Initialize()
 
 ### 검증
 
-`Tools/RefactoringTests` (기록값)
+`Tools/RefactoringTests` (기록값). `RefactoringTests/run-table-generator.ps1`은 `Tools/run-tests.ps1`에 포함되지 않으므로 생성기를 바꿀 때 따로 실행한다. 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 | 항목 | 결과 |
 | --- | --- |
@@ -182,4 +182,9 @@ public void Initialize()
 - 복합 PK 7·9개 생성 코드 컴파일 오류(기존 결함)
 - 생성 DLL 비결정적 컴파일(deterministic 적용 여부 결정)
 - `--merge` 병합 산출물의 Unity 로드 불가
+- `Enum/EnumGenerator.cs`에 레거시 `EnumInfo` 모델과 `ToLegacy`, DOM 리더 `XmlDocumentEnumRecordSource`, 호출 없는 `Create`가 남아 있다. `SetEnumInfo`가 진단을 `Console.Write`로 바로 출력해 `--format=json`에 enum 오류가 빠진다
+- `Util/ExcelIO.cs`가 889줄이고 죽은 함수가 있다. `DesignGenerator.csproj`가 ILRepack·Costura·Fody를 참조한다
+- `DesignTable/Gen/`에 `DesignGenerator.exe.config`가 없어 `App.config`의 bindingRedirect가 실행 시 적용되지 않을 수 있다(추정)
 - 미검증: Excel COM 변환 전체 경로, Unity에서 생성 DLL 로딩
+
+전체 목록은 [Open Issues](https://github.com/osy9611/ProjectT/wiki/Open-Issues)에 있다.
