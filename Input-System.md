@@ -175,12 +175,7 @@ internal void Release()
 
 ### 검증
 
-| 대상 | 결과 (현재 기준선) |
-| --- | --- |
-| `Tools/run-tests.ps1` | ALL PASSED: 10 test runs. `Tools/LifecycleTests`는 실제 Controller·InputContext·Actor 소스를 컴파일한다 |
-| Unity Test Runner `P0FeatureSample` (가상 Gamepad) | pass=103. 포커스된 Static UI에서 Gamepad South가 게임 Jump로 가지 않는지 검사한다 |
-
-새로 보장한 동작마다 이전 순서로 되돌렸을 때 테스트가 실패하는지 확인했다(뮤테이션 검증). 실행 방법과 전체 수치는 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
+`Tools/LifecycleTests`의 `Controller*Tests`, `ActorInputTests`와 Unity Test Runner `P0FeatureSample`이 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

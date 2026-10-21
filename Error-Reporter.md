@@ -83,15 +83,9 @@ Client/Assets/Script/Common/
 
 **오류 처리 규칙**
 
-| 구분 | 규칙 |
-| --- | --- |
-| catch 허용 위치 | 앱·매니저 초기화와 종료, 씬 전환, Forget·공유 비동기 결과의 실패 전달, 외부 I/O 복구·재시도, 확인된 정상 취소 |
-| catch 금지 위치 | Actor 생명주기, 풀 Get/Return, 버프·스킬 등록, UI 표시. 롤백·집계 없이 그대로 전파 |
-| 부분 상태 방지 | 상태 변경을 먼저 끝내고 사용자 콜백은 마지막에 실행. 첫 예외는 원래 스택 그대로 전파 |
-| 실패한 객체 | try/finally 체인으로 이어서 정리하지 않고 `faulted`로 격리, 파괴할 때 정리 |
-| 최종 보고 | `Global.LogException` 또는 프레임워크 실행 경계에서 한 번. 로그 후 계속 진행·로그 후 rethrow 금지 |
+catch는 큰 흐름의 경계에만 두고, 처리할 수 없는 오류는 최종 경계에서 한 번만 보고한다. 허용·금지 위치는 [AGENTS.md의 오류 처리 절](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md#오류-처리)이 정본이다.
 
-`ErrorReporter` 안의 catch도 이 규칙을 따른다. sink별 catch(최종 보고 경계)와 `FileErrorSink`의 일시적 I/O 오류 catch(외부 I/O 복구) 두 곳뿐이다.
+`ErrorReporter` 쪽 catch도 이 규칙을 따른다. `ErrorReport/` 안에는 두 곳이 있다. `ErrorReporter.Flush`의 sink별 catch(최종 보고 경계)와 `FileErrorSink.Write`의 일시적 I/O 오류 catch(외부 I/O 복구)다. `Global` 연결부까지 포함하면 `Global.Shutdown`과 `Global.InitializeAsync`의 catch를 더해 네 곳이며, 목록은 [error-reporting.md §12](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md#12-trycatch-위치)를 따른다.
 
 ### 주요 코드
 
@@ -210,11 +204,8 @@ public static void LogException(Exception error)
 
 ### 검증
 
-| 테스트 | 내용 |
-| --- | --- |
-| `Tools/LifecycleTests/ErrorReporterTests.cs` | 시나리오 20개(초기화 실패 보고는 대기자 0·1·3명으로 세 번 실행), 검증 항목 16개. Aggregate 분리, 보고 경계까지 온 취소 보고, 재수집 방지, UniTask 훅, 지문 규칙, 반복 제한, 큐·지문 상한, sink 격리, Update 예외 중 Flush, 종료 오류 1회 보고, 취소 예외 초기화 실패 전달, 초기화 실패 1회 보고, sink 중복 없음, 파일 회전, 일시적 잠금 복구 |
+`Tools/LifecycleTests`의 `ErrorReporterTests`가 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
-- 현재 기준선은 `Tools/run-tests.ps1`의 `ALL PASSED: 10 test runs`다. 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 - 미검증: 실제 Unity 스택의 지문, `logMessageReceivedThreaded`의 동기 호출 가정(Play Mode), 모바일 백그라운드 전환 시 Flush
 
 ### 남은 과제

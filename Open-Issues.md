@@ -8,8 +8,8 @@
 
 ### 개요
 
-- 코드 품질 백로그 1~28번은 모두 끝났다. 남은 지적은 38개, 보류 결정은 17개다.
-- 지적의 성격은 결함, 정리, 구조 중 하나다. 결함은 3개이고 나머지는 정리와 구조다.
+- 코드 품질 백로그 1~28번은 모두 끝났다. 남은 지적과 보류 결정의 현재 목록은 [open-issues.md](https://github.com/osy9611/ProjectT/blob/main/Docs/open-issues.md)에 있다.
+- 지적의 성격은 결함, 정리, 구조 중 하나다.
 - 공개 API, 직렬화 데이터, 생명주기 순서가 바뀌는 항목은 [AGENTS.md](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md)에 따라 착수 전에 확인을 받는다.
 
 ### A. 남은 지적

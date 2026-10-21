@@ -169,13 +169,7 @@ public void Initialize()
 
 ### 검증
 
-`Tools/RefactoringTests` (기록값). `RefactoringTests/run-table-generator.ps1`은 `Tools/run-tests.ps1`에 포함되지 않으므로 생성기를 바꿀 때 따로 실행한다. 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
-
-| 항목 | 결과 |
-| --- | --- |
-| A3 전후 산출물 | 생성 C# 21개, protobuf 데이터 19개, 기존 오류 진단 2개가 바이트 단위로 동일 |
-| A3 생성 코드 실행 | 생성 C# 컴파일, protobuf 양방향 읽기 호환, 중복 키·null 키·참조 연결 assertion 통과 |
-| R6 실제 실행 | TableGenerate/Local × 병합 유무 4조합, 전후 종료 코드와 파일 구성 동일 |
+`Tools/RefactoringTests/run-table-generator.ps1`이 다룬다. `Tools/run-tests.ps1`에 포함되지 않으므로 생성기를 바꿀 때 따로 실행한다. 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

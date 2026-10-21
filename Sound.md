@@ -195,12 +195,7 @@ private void ReturnSpatialInternal(int index)
 
 ### 검증
 
-실행 방법과 전체 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
-
-| 대상 | 현재 기준선 |
-| --- | --- |
-| `Tools/SoundTests` | 43/43. 채널·페이드, 공간 음원 슬롯·완료 검사·풀 복구, 2D·3D 입력 정책, 클립 Scope와 씬 교체, `UIClickSound`. 실제 `SoundManager`·`PoolManager`·`GameObjectPool`·`PooledObject`·`UIClickSound` 소스를 컴파일하고 `Global`과 엔진은 스텁으로 대체 |
-| `Tools/run-tests.ps1` | 10 test runs 통과(기록값) |
+`Tools/SoundTests`와 `Tools/RefactoringTests/UISoundTool`, Unity Test Runner `UISoundToolPrefabEdits`가 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

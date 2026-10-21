@@ -139,9 +139,7 @@ private ScopePools AddScopeInternal(ResourceScope scope)
 
 ### 검증
 
-- 현재 기준선은 `Tools/run-tests.ps1` ALL PASSED(10 test runs)와 Unity Test Runner `P0FeatureSample` pass=103이다. 실행 방법과 전체 수치는 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
-- `Tools/LifecycleTests`의 Pool 시나리오: 0·1·4·127개 전부 반환, 중복 반환 방지, 반납 실패 객체 추적·재반납·Clear/Dispose·용량, 씬 정지 직후 씬 Scope 풀 반환, 실패한 Single·Additive 진입의 풀 객체 1회 반환.
-- 반납 순서는 이전 순서로 되돌렸을 때 테스트가 실패하는지 확인했다.
+`Tools/LifecycleTests`의 `PoolTests`, `Tools/SoundTests`와 Unity Test Runner `P0FeatureSample`이 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

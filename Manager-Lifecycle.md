@@ -36,7 +36,7 @@
 
 `Global`은 `Test.unity`, `Sample/FeatureSample.unity`, `Sample/TurnBattleSample.unity` 세 씬에 배치되어 있다.
 
-등록 순서는 다음과 같다. 이 순서가 초기화 순서이고, 그 역순이 종료 순서다. `Update`와 `Pause`도 등록 순서로 전달한다. 뒤에 등록된 매니저는 앞의 매니저에 의존할 수 있다.
+등록 순서는 다음과 같다. 이 순서가 초기화 순서이고, 그 역순이 종료 순서다. `Update`와 `Pause`도 등록 순서로 전달한다. 뒤에 등록된 매니저는 앞의 매니저에 의존할 수 있다. 매니저별 위치 이유는 [architecture.md의 등록 순서 절](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#등록-순서가-초기화-순서다)에 있다.
 
 ```text
 Input → Patch → Resource → Notification → Data → Pool → Scene → UI → Sound
@@ -64,27 +64,16 @@ stateDiagram-v2
 
 ### 핵심 계약·흐름
 
-| 항목 | 계약 |
-| --- | --- |
-| 조회 | `GetManager<T>`는 해당 매니저가 Ready일 때만 반환한다(`ManagerHost.GetReadyManager<T>`). `Global`이 없거나, 미등록이거나, Ready가 아니면 `InvalidOperationException`을 던진다. host 전체 상태는 보지 않으므로 초기화 중에도 앞서 Ready가 된 매니저는 조회된다 |
-| 전체 상태 | `Global.State`와 `Global.IsReady`는 host 전체 상태다. `IsReady`는 9개가 모두 Ready일 때만 true다 |
-| 전체 준비 | `WhenReadyAsync`는 `Global`이 생길 때까지 기다린 뒤 host의 `WhenReady`를 기다린다. `WhenReady`는 성공이나 취소로만 끝난다. 호출자의 토큰 취소는 공유 Ready를 취소하지 않는다. 대기 후 host가 Ready가 아니면 `OperationCanceledException`을 던진다 |
-| 초기화 실패 | 대기자에게 전달하지 않는다. 대기자마다 같은 오류를 다시 보고하지 않기 위해서다. 오류는 초기화를 시작한 `Global.InitializeAsync`에만 전달되고 `Forget(LogException)`이 한 번 보고한다. 정리 오류가 함께 났거나 원인이 취소 예외면 `AggregateException`으로 묶는다. UniTask가 취소 예외를 취소로 바꿔 메시지를 버리기 때문에 취소 예외도 감싼다 |
-| 늦은 실패 | 초기화 중 종료된 뒤 늦게 실패한 매니저의 오류는 전달할 곳이 없어 `ManagerHost`의 `Forget(Global.LogException)`이 보고한다 |
-| 종료 순서 | `StopManagersInternal`: host Stopping → lifetime 토큰 Cancel → `startedCount - 1`부터 역순 `Shutdown`. 각 단계의 예외는 `ErrorCollector.Run`으로 모으고 다음 매니저를 계속 종료한다 |
-| 종료 오류 | `ManagerHost.Shutdown`은 모은 오류를 `ErrorCollector.ThrowIfAny`로 `AggregateException`으로 던지고, `Global.Shutdown`의 catch가 `LogException`으로 한 번 보고한다 |
-| 종료 이유 | 외부에서 `Shutdown(ShutdownReason.InitializationFailure)`를 호출하면 `ArgumentException`이다 |
-| 종료 중 조회 | 역순 종료라서 먼저 등록된 매니저는 아직 Ready다. 정리 작업에 필요한 의존 매니저는 `Global`로 조회한다. 이미 Stopping/Stopped인 매니저는 조회하지 않는다 |
-| 매니저 종료 | `ManagerBase.Shutdown`은 `OnShutdown`이 실패해도 finally에서 RootObject를 파괴하고 Stopped가 된다 |
-| 프레임 콜백 | `Update`와 `Pause`는 host가 Ready일 때만 전달한다. 순회 도중 종료되면 나머지 매니저는 건너뛴다 |
+조회는 매니저 단위 Ready를 기준으로 한다. 그래서 초기화 중에도 앞서 Ready가 된 매니저는 조회되고, 역순 종료 중에도 먼저 등록된 매니저는 정리 작업에 쓸 수 있다. 전체 준비는 `Global.WhenReadyAsync`로 기다리며, 초기화 실패는 대기자에게 전달하지 않고 `Global.InitializeAsync`에서 한 번 보고한다.
 
-조회 허용과 새 작업 허용은 따로 판단한다. 토큰이 취소된 뒤에도 Ready 매니저는 조회되지만, 새 로드나 대여는 시작하지 않는다. `ManagerBase`가 검사 함수 세 개를 제공한다.
+정본에 없는 규칙은 다음과 같다.
+- 초기화 중 종료된 뒤 늦게 실패한 매니저의 오류는 전달할 곳이 없어 `ManagerHost`의 `Forget(Global.LogException)`이 보고한다.
+- 외부에서 `Shutdown(ShutdownReason.InitializationFailure)`를 호출하면 `ArgumentException`이다.
+- `Update`와 `Pause`는 host가 Ready일 때만 전달한다. 순회 도중 종료되면 나머지 매니저는 건너뛴다.
 
-| 함수 | 허용 조건 | 쓰는 곳의 예 |
-| --- | --- | --- |
-| `ThrowIfWorkUnavailableInternal()` | 토큰 미취소 + Ready | `NotificationManager.Subscribe`, `PatchManager` 다운로드 |
-| `ThrowIfWorkUnavailableDuringInitInternal()` | 토큰 미취소 + Initializing 또는 Ready | `ResourceManager.CreateScope`, `DataManager.GetTableDatas` |
-| `CanAcceptWorkInternal()` | 토큰 미취소 + Ready를 bool로 반환 | `SoundManager.PlayAt`, `NotificationManager.Publish` 순회 |
+조회 허용과 새 작업 허용은 따로 판단한다. 종료가 시작되면 공유 lifetime 토큰이 먼저 취소되므로, Ready 매니저를 조회할 수는 있어도 새 로드나 대여는 시작하지 않는다. 매니저는 새 작업을 받기 전에 `ManagerBase`의 검사 함수로 이 조건을 확인한다.
+
+조회·대기·초기화 실패 규칙은 [architecture.md의 Ready 계약](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#ready-계약), 종료 순서와 검사 함수 표는 [종료](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#종료) 절이 정본이다.
 
 부팅과 종료 흐름:
 1. `Awake` → `Init`: 중복 Global이면 컴포넌트를 파괴한다. `AfterSceneLoad`에서 활성 Global마다 `Init`을 다시 호출하고, 이미 등록된 인스턴스는 바로 돌아온다.
@@ -201,9 +190,7 @@ protected bool CanAcceptWorkInternal()
 
 ### 검증
 
-- `Tools/LifecycleTests`: `UseRealGlobal`로 실제 `Global.cs`·`ManagerHost`·`ManagerBase`를 Unity 스텁 위에서 .NET으로 컴파일해 검증한다. Global 생성 전 대기, 준비 전 Update 차단, 복수 대기, 역순 종료, 부분 초기화 실패 복구, 정리 오류 전달, 초기화 중 종료 후 늦은 완료가 Ready로 돌아가지 않음, 취소 콜백 예외, 외부의 InitializationFailure 종료 거부, 개별 대기자 취소가 공유 Ready에 영향 없음 등을 포함한다.
-- 현재 기준선은 `Tools/run-tests.ps1`의 `ALL PASSED: 10 test runs`다. 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
-- 새로 보장한 순서는 이전 순서로 되돌렸을 때 테스트가 실패하는지 확인했다.
+`Tools/LifecycleTests`와 `Tools/NotificationTests`가 실제 `Global`·`ManagerHost`·`ManagerBase`를 컴파일해 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

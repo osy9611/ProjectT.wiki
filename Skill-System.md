@@ -98,11 +98,10 @@ Client/Assets/Script/
 
 **호출 중 반납 거부**
 
-스킬·효과 호출이나 Status 알림 중에는 Actor를 반납할 수 없다. 콜백에서 반납되면 진행 중인 순회가 정리된 상태나 다음 스폰의 상태를 다루기 때문이다. 반납은 호출이 끝난 뒤(틱 뒤의 `OnUpdate`, 호출 반환 뒤) 한다.
+스킬·효과 호출이나 Status 알림 중에는 Actor를 반납할 수 없다. 반납 거부 조건 전체와 이유는 [Actor 페이지의 "반납 거부"](https://github.com/osy9611/ProjectT/wiki/Actor)에 있다. 스킬 쪽에서 반납을 막는 호출은 다음과 같다.
 
 - `SkillAgent`는 `ActivateSkill`, `CancelSkill`, `ApplyEffect`, `RemoveEffect`, 틱, 비활성화 취소, 정리, 스킬의 `End`·`Cancel`·`ApplyEffects`를 호출 깊이(`callDepth`)로 센다. `Status`는 스탯·자원 알림 동안 센다.
 - 호출 중(`IsInCall`) `SkillAgent.ReleaseInternal()`과 `Status.ReleaseInternal()`은 `InvalidOperationException`을 던진다.
-- `IPoolable.OnReturn`도 스폰 전환 중(`Entering`, `Ending`, `Destroying`), 비활성화 중(`Deactivating`), 스킬·효과·Status 호출 중, 실패 상태(`Faulted`, `EndFaulted`)이면 예외를 던진다.
 - 그래서 발동 단계 사이에 반납 여부를 다시 확인하지 않는다. 이전의 반납 횟수 비교(`IsReleasedSinceInternal`, `ReleaseCount`)는 삭제했다.
 
 **효과**
@@ -139,15 +138,7 @@ Client/Assets/Script/
 
 **실패 상태**
 
-`ComBaseActor`는 생명주기 단계가 실패하면 롤백하지 않고 상태(`ActorState`)를 격리한 뒤 파괴로 정리한다.
-
-| 상태 | 원인 | 처리 |
-| --- | --- | --- |
-| `EnterFailed` | `OnEnter` 실패 | 활성화하지 않는다. 반납·파괴가 정리한다 |
-| `Faulted` | 비활성화 중 실패. 스킬 취소 실패 포함 | 반납·스폰·재활성화를 거부하고, 파괴가 스폰을 끝낸다 |
-| `EndFaulted` | 스폰 종료(반납 정리) 중 실패. `OnRemove`·`OnEnd` 실패 포함 | 반납·스폰을 거부한다. 파괴에서 다시 정리하지 않는다 |
-
-틱과 `OnUpdate`의 실패는 Actor를 격리하지 않고 `Active`로 둔다. 다른 Actor에 건 효과의 실패도 이 경로로 올라오므로, 여기서 격리하면 실패하지 않은 Actor가 격리된다. 남은 태그와 수정자는 반납·파괴 정리가 비우고, 보고는 Unity 실행 경계가 한다.
+반납 정리 중 효과의 `OnRemove`나 스킬의 `OnEnd`가 실패하면 스폰 종료가 실패한 것이므로 Actor는 `EndFaulted`가 된다. 실패 상태(`EnterFailed`, `Faulted`, `EndFaulted`)의 처리와 틱·`OnUpdate` 실패를 격리하지 않는 계약은 [Actor 페이지의 "실패 계약"](https://github.com/osy9611/ProjectT/wiki/Actor)에 있다.
 
 ### 주요 코드
 
@@ -276,14 +267,7 @@ protected override void OnEnter()
 
 ### 검증
 
-전체 테스트 구성과 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
-
-| 테스트 | 결과 (2026-10-21) |
-| --- | --- |
-| `Tools/SkillTests` (코어 + 어댑터) | 151/151 |
-| `Tools/LifecycleTests` (`ComBaseActor` 연동, 스킬 연동은 `ActorSkillTests.cs`) | ALL PASSED |
-| Unity Test Runner `TurnBattleSample` (`TurnUnit` 수동 틱 경로) | pass=61 |
-| Unity Test Runner `P0FeatureSample` (`SampleActor` 발동, 쿨다운, 버프, 스턴, 재스폰) | pass=103 |
+`Tools/SkillTests`, `Tools/LifecycleTests`의 `ActorSkillTests`와 Unity Test Runner `P0FeatureSample`, `TurnBattleSample`이 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

@@ -228,16 +228,7 @@ public async System.Threading.Tasks.Task UploadFiles()
 
 ### 검증
 
-`Tools/RefactoringTests`는 실제 BuildMgr·AddressableBuild·FirebaseUploader 소스를 .NET에서 컴파일하고, Addressables·Firebase·BuildPipeline·Exit는 호출을 기록하는 대체물로 바꿔 실행한다. 아래 두 항목은 `Tools/run-tests.ps1`에 포함된다.
-
-| 항목 | 내용 |
-| --- | --- |
-| `RefactoringTests/run-build.ps1` | `BuildFlow.csproj`를 빌드한 뒤 `PreBuild`의 정상·실패·대기, Firebase 설정·Addressables 빌드 오류와 명령줄 인자 경우 12개에서 실행 순서, 버전 적용, 단계 시간 로그, 종료 코드를 확인한다 |
-| `RefactoringTests/UploadFlow/UploadFlow.csproj` | 실제 `FirebaseUploader`를 Firebase Storage 대체물과 함께 컴파일해 업로드 대기·실패 전달·완료를 확인한다 |
-| R5 전후 비교 (기록값) | 시나리오 17개를 포함한 TRACE 19줄 동일 |
-| `build.ps1` (기록값) | 가짜 Unity로 인자 전달, `-buildTarget` 매핑, 종료 코드 전달, 잘못된 Target 거부 확인. 상주 테스트는 없다 |
-
-현재 기준선은 `Tools/run-tests.ps1`의 `ALL PASSED: 10 test runs`다. 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
+`Tools/RefactoringTests`의 `run-build.ps1`(`BuildMgr`, `AddressableBuild`)과 `UploadFlow`(`FirebaseUploader`)가 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

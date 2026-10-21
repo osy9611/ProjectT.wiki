@@ -260,14 +260,7 @@ public void Release()
 
 ### 검증
 
-실행 방법과 전체 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
-
-| 대상 | 현재 기준선 |
-| --- | --- |
-| `Tools/UITests` (`Program.cs`, `BindingTests.cs`) | 42/42. 생성 공유·취소, 스택·복원·`OnShow` 재실행, 포커스·선택, HUD 대여·반납, 바인딩. 실제 `UIManager/UIContainer/UIBase/UIDefine` 소스를 컴파일하고 엔진, `Global`, `ComHudAgent`는 스텁으로 대체 |
-| `ProjectTSamplePlayModeTests.P0FeatureSample` | `pass=103 fail=0`(기록값). UI 단계에서 Static 복원, UI 포커스 중 패드 South가 게임 Jump로 가지 않는 것 확인 |
-| `ProjectTUIPlayModeTests.UIContainerStackAndNativeActivation` | 빈 씬에서 `ProjectTUIPlayProbe.Verify()`를 끝까지 실행 |
-| `Tools/run-tests.ps1` | 10 test runs 통과(기록값) |
+`Tools/UITests`와 Unity Test Runner `P0FeatureSample`, `UIContainerStackAndNativeActivation`이 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

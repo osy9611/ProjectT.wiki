@@ -120,8 +120,7 @@ public void Publish(NotificationId id)
 
 ### 검증
 
-- `Tools/NotificationTests`: 실제 `NotificationManager`와 `Global`을 Unity 스텁 위에서 .NET으로 컴파일해 실행한다.
-- 현재 기준선은 `Tools/run-tests.ps1`의 `ALL PASSED: 10 test runs`다. 실행 방법은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
+`Tools/NotificationTests`가 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

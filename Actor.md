@@ -136,8 +136,8 @@ stateDiagram-v2
 | `OnInit` | 상태 변화 없음, `initialized`는 false | 다음 `Spawn()`이 다시 초기화한다 |
 | `OnEnter` | `EnterFailed` | 반납하면 스폰 종료를 실행해 `None`이 된다. 재스폰은 거부, 활성화는 무시한다 |
 | `Enable` | `Active` 유지 | 격리하지 않는다 |
-| 비활성화 단계 | `Faulted`. 콜백이 재활성화한 뒤 실패했으면 다시 등록된 입력도 분리한다 | 반납을 거부하고, 파괴가 스폰을 끝낸다 |
-| 스폰 종료 단계 | `EndFaulted` | 반납을 거부하고, 파괴에서 다시 정리하지 않는다 |
+| 비활성화 단계 | `Faulted`. 콜백이 재활성화한 뒤 실패했으면 다시 등록된 입력도 분리한다 | 반납·스폰은 `InvalidOperationException`으로 거부하고, 재활성화(`OnEnable`)는 무시한다. 파괴가 스폰을 끝낸다 |
+| 스폰 종료 단계 | `EndFaulted` | 반납·스폰은 `InvalidOperationException`으로 거부하고, 재활성화는 무시한다. 파괴에서 다시 정리하지 않는다 |
 
 격리된 Actor는 상태가 오염되었을 수 있으므로 다시 활성화·스폰·반납하지 않는다. 반납이 실패한 객체는 `Pool<T>`의 활성 목록에 남고, `PooledObject`도 콜백이 모두 성공해야 GameObject를 비활성화한다. 남은 Actor는 다음 경로에서 파괴된다.
 
@@ -149,6 +149,8 @@ stateDiagram-v2
 `Update`는 `Active`일 때 스킬을 먼저 틱하고(`AutoTickSkills`가 true일 때), 상태가 여전히 `Active`이면 `OnUpdate`를 호출한다. 만료와 쿨다운이 반영된 뒤 `OnUpdate`가 판단하게 하려는 순서다. 틱 중 비활성화·반납되면 `OnUpdate`를 호출하지 않는다.
 
 틱이나 `OnUpdate`가 실패해도 Actor는 `Active`로 남는다. 다른 Actor에 건 효과의 실패도 이 경로로 올라오므로, 여기서 격리하면 실패하지 않은 Actor가 격리된다. 남은 태그와 수정자는 반납·파괴의 해제가 정리하고, 보고는 Unity 실행 경계가 한다.
+
+반납 거부, 실패 계약, 틱 실패 비격리의 정본은 actor-lifecycle.md의 [호출 중 반납은 거부한다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#호출-중-반납은-거부한다), [실패는 첫 예외를 전파하고 Actor를 격리한다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#실패는-첫-예외를-전파하고-actor를-격리한다), [틱과 OnUpdate의 실패는 격리하지 않는다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#틱과-onupdate의-실패는-격리하지-않는다) 절이다.
 
 턴제처럼 프레임 시간과 다른 단위로 효과와 쿨다운을 진행하려면 `AutoTickSkills`를 false로 재정의하고 `TickSkills(deltaTime)`을 직접 호출한다(`TurnUnit`은 `TickSkills(1f)`). `TickSkills`도 `Active`일 때만 진행하므로 비활성·반납된 Actor의 효과와 쿨다운은 흐르지 않는다.
 
@@ -310,7 +312,7 @@ private void Update()
 
 ### 검증
 
-현재 기준선은 `Tools/run-tests.ps1` ALL PASSED(10 test runs)와 Unity Test Runner `P0FeatureSample` pass=103이다. Actor 계약은 `Tools/LifecycleTests`의 `ActorSpawnTests`, `ActorReturnTests`, `ActorInputTests`, `ActorSkillTests`가 다룬다. 실행 방법과 전체 수치는 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
+`Tools/LifecycleTests`의 `ActorSpawnTests`, `ActorReturnTests`, `ActorInputTests`, `ActorSkillTests`와 Unity Test Runner `P0FeatureSample`이 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

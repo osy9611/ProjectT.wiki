@@ -192,8 +192,7 @@ internal async UniTask EnterAsync(ResourceScope scope, CancellationToken token, 
 
 ### 검증
 
-- `Tools/LifecycleTests`의 씬 시나리오: 전환 순서, 실패 롤백, 종료 중 전환, Additive 언로드, 콜백형 전환의 `Canceled` 보고, 씬 배치 Actor의 정지~언로드 계약. main `e6847f1d`에서 LifecycleTests는 PASS 252, FAIL 0이다.
-- Unity Test Runner: `ProjectTSamplePlayModeTests.P0FeatureSample`이 FeatureSample 씬에서 전환 거부와 `OnEnter` 실패 경로를 포함해 `pass=103 fail=0`을 단언한다(현재 기준선). 테스트 목록은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
+`Tools/LifecycleTests`의 `SceneTests`, `SceneContractTests`와 Unity Test Runner `P0FeatureSample`이 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
 
 ### 남은 과제
 

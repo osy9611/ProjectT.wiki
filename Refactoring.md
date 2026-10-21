@@ -58,14 +58,7 @@ Project J에서 가져온 시스템을 기능은 그대로 두고 가독성, 중
 - 조회 허용과 새 작업 허용은 따로 판단한다. 종료 토큰이 취소되면 리소스 로드와 풀 대여를 시작하지 않는다.
 
 **오류 처리**
-
-| 구분 | 규칙 |
-| --- | --- |
-| catch를 두는 곳 | 앱·매니저 초기화와 종료, 씬 전환, Forget·공유 비동기 결과의 실패 전달, 외부 I/O 복구, 확인된 정상 취소 |
-| catch를 두지 않는 곳 | Actor 생명주기, 풀 Get/Return, 스킬·버프 등록, UI 표시. 롤백이나 집계 없이 그대로 전파한다 |
-| 부분 상태 방지 | 상태 변경을 모두 먼저 끝내고 사용자 콜백은 마지막에 실행한다. 첫 예외는 원래 스택 그대로 전파한다 |
-| 실패한 객체 | try/finally 체인으로 이어서 정리하지 않는다. `faulted`로 격리하고 파괴할 때 정리한다 |
-| 보고 | `Global.LogException` 또는 프레임워크 실행 경계에서 한 번만 보고한다 |
+- catch는 큰 흐름의 경계에만 두고, 개별 객체·호출 경로의 실패는 그대로 전파해 최종 경계에서 한 번 보고한다. 허용·금지 위치 표는 [AGENTS.md의 오류 처리 절](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md#오류-처리)에 있다.
 
 오류 처리 규칙은 다음 순서로 바뀌었다.
 - Actor·UI·Pool의 try/catch 제거([`1341c564`](https://github.com/osy9611/ProjectT/commit/1341c564))
@@ -110,15 +103,7 @@ Project J에서 가져온 시스템을 기능은 그대로 두고 가독성, 중
 
 Unity 의존 코드는 스텁으로 대체해 .NET 테스트 프로젝트에서 실제 소스를 그대로 컴파일하고 검증했다. 새로 보장한 동작은 코드를 이전 순서로 되돌렸을 때 해당 테스트가 실패하는지 확인했다(뮤테이션 검증).
 
-현재 기준선은 다음과 같다. 실행법과 프로젝트별 검사 대상은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing) 페이지에 있다.
-
-| 실행 | 기준선 |
-| --- | --- |
-| `Tools/run-tests.ps1` (.NET 콘솔 테스트 9개 + `run-build.ps1`) | `ALL PASSED: 10 test runs` |
-| Unity Test Runner `ProjectTSamplePlayModeTests.P0FeatureSample` | `pass=103 fail=0` |
-| Unity Test Runner `ProjectTSamplePlayModeTests.TurnBattleSample` | `pass=61 fail=0` |
-
-2026-10-11에 기록한 프로젝트별 수치(LifecycleTests 246, PlayModeTests 107 등)는 당시값이다. 이후 소켓·Costume·UIEventHandler 삭제로 일부 테스트가 함께 지워졌고, TurnGameTests와 SocketTests 프로젝트는 삭제됐다.
+검사 프로젝트는 `Tools/run-tests.ps1`이 실행하는 콘솔 테스트와 Unity Test Runner 테스트다. 실행 방법, 기준선, 페이지별 대응은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다. 위 표의 수치는 기록 당시값이다.
 
 ### 남은 과제
 

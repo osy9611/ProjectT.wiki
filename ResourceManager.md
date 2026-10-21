@@ -160,8 +160,8 @@ internal void ThrowIfFailed()
 
 ### 검증
 
-- `Tools/LifecycleTests`의 리소스 시나리오: 동시 요청의 핸들 공유, 개별 대기자 취소, 실패 후 1회 해제와 재시도, 명시 Scope의 독립 소유와 중복 Dispose, 씬 리셋 중 앱 요청 유지, 종료 후 로드 거부, 해제된 리소스 읽기 거부, 아틀라스 스프라이트 소유, 앱 종료 시 씬 언로드 생략.
-- main `e6847f1d`에서 LifecycleTests는 PASS 252, FAIL 0이다. 전체 기준선(Unity Test Runner P0 `pass=103` 등)은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
+`Tools/LifecycleTests`의 `ResourceTests`가 다룬다. 실행 방법과 기준선은 [Testing](https://github.com/osy9611/ProjectT/wiki/Testing)에 있다.
+
 - 실제 Addressables 빌드와 원격 다운로드는 미검증이다. Firebase 실환경 검증은 배포 저장소가 정해질 때까지 범위 밖이다.
 
 ### 남은 과제
