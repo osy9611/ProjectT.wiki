@@ -1,5 +1,7 @@
 # Client Local Storage
 
+> **상태: 제거됨.** 저장 엔진과 매니저 등록이 삭제되어 현재 런타임에서 사용할 수 없다. 이 페이지는 이전 구현의 설계와 변경 이력을 보존한다. 현재 상태는 저장소의 [남은 과제](https://github.com/osy9611/ProjectT/blob/main/Docs/open-issues.md)에서 확인한다.
+
 <aside>
 
 게임 설정처럼 서버가 아닌 클라이언트에 저장하는 데이터를 관리한다. 리팩토링에서 `BinaryFormatter`와 enum 키를 버리고, 타입 기반 `StorageDefinition`, 버전이 있는 JSON 형식(`{Version, Data}`), tmp 파일을 통한 원자적 교체로 바꿨다. **저장 형식이 바뀐 변경이다.**

@@ -16,6 +16,8 @@
 - [Sound](https://github.com/osy9611/ProjectT/wiki/Sound)
 - [Actor](https://github.com/osy9611/ProjectT/wiki/Actor)
 - [Skill System](https://github.com/osy9611/ProjectT/wiki/Skill-System)
+
+**제거된 기능의 이력**
 - [Client Local Storage](https://github.com/osy9611/ProjectT/wiki/Client-Local-Storage)
 
 **도구**

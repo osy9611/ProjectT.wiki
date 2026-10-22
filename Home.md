@@ -1,10 +1,10 @@
 #  ProjectT Wiki
 
-Project T는 Project J의 기존 시스템을 개선하고 확장하기 위해 진행된 프로젝트입니다.
+ProjectT는 여러 게임 프로젝트에서 함께 쓰는 공통 기능을 모듈로 제공하는 Unity 프로젝트다. Project J의 시스템에서 프로젝트 전용 로직을 분리해 새 프로젝트가 게임 기능부터 개발할 수 있는 기반을 만든다.
 
-다양한 프로젝트 경험을 바탕으로 비효율적인 기능을 개선하고 유지보수성을 높이는 것을 목표로 하고있습니다.
+이 위키는 시스템별 현재 구조·사용 계약·연동 흐름과 설계 이유·변경 이력을 다룬다. 매니저 생명주기, Actor·AbilitySystem, 오류 보고의 상세 규칙과 테스트 방법은 저장소의 [Docs](https://github.com/osy9611/ProjectT/tree/main/Docs)를 기준으로 한다.
 
-전체 리팩토링 과정과 판정 기준은 [Refactoring](https://github.com/osy9611/ProjectT/wiki/Refactoring) 페이지에 정리했습니다.
+전체 리팩토링 과정과 판정 기준은 [Refactoring](https://github.com/osy9611/ProjectT/wiki/Refactoring)에서 확인한다. 프로젝트와 모듈 개요, 문서별 역할은 저장소의 README에서 확인한다.
 
 ##  주요 기술 정리
 
@@ -20,13 +20,12 @@ Project T는 Project J의 기존 시스템을 개선하고 확장하기 위해 �
 ### 게임 시스템
 | 기능  | 설명 |
 |------|------|
-| [ UISystem](https://github.com/osy9611/ProjectT/wiki/UI-System) | Static / Dynamic / System / HUD UI 계층 구조 |
+| [ UI System](https://github.com/osy9611/ProjectT/wiki/UI-System) | Static / HUD / Dynamic / System UI 계층과 표시 순서 |
 | [ Input System](https://github.com/osy9611/ProjectT/wiki/Input-System) | 단일 InputManager, UI 포커스 기반 입력 게이팅, 콘솔 패드 대응 |
 | [ Notification](https://github.com/osy9611/ProjectT/wiki/Notification) | 우선순위·소유자 토큰 기반 이벤트 구독 |
 | [ Sound](https://github.com/osy9611/ProjectT/wiki/Sound) | 채널·공간 음원과 핸들 기반 제어 |
 | [ Actor](https://github.com/osy9611/ProjectT/wiki/Actor) | 단일 ComBaseActor 생명주기와 풀 연동 |
 | [ Skill System](https://github.com/osy9611/ProjectT/wiki/Skill-System) | GAS형 AbilitySystem (Skill, Effect, Tag, Status) |
-| [ Client Local Storage](https://github.com/osy9611/ProjectT/wiki/Client-Local-Storage) | 버전 있는 로컬 저장소와 원자적 저장 |
 
 ### 도구
 | 기능  | 설명 |
@@ -34,10 +33,14 @@ Project T는 Project J의 기존 시스템을 개선하고 확장하기 위해 �
 | [ TableGenerator](https://github.com/osy9611/ProjectT/wiki/TableGenerator) | 테이블 데이터 자동화 과정 개선 및 다국어 자원 추가 |
 | [ BuildSystem](https://github.com/osy9611/ProjectT/wiki/Build-System) | Firebase를 이용한 Addressable Build 및 빌드 시스템 세분화 |
 
-##  프로젝트 목표
-1. Proejct J 시스템 개선
-  - Project J의 기존 기능을 최적화 및 확장하여 더 효율적인 시스템 구축
-2. 기술 향상
-  - 다양한 프로젝트 경험을 바탕으로 새로운 기술들을 적용하고 학습합니다. 
-3. 코드 품질 향상
-  - 유지보수와 확장성이 뛰어난 모듈화된 코드 작성
+### 제거된 기능의 이력
+
+| 기능 | 상태 |
+|------|------|
+| [Client Local Storage](https://github.com/osy9611/ProjectT/wiki/Client-Local-Storage) | 저장 엔진과 매니저 등록이 제거되어 현재 런타임에서 사용할 수 없음. 페이지는 이전 구현의 이력 |
+
+## 프로젝트 목표
+
+1. 여러 프로젝트에서 반복되는 기능을 재사용 가능한 모듈로 제공한다.
+2. 프로젝트 전용 로직과 공통 기능을 분리해 새 프로젝트가 게임 로직부터 개발할 수 있게 한다.
+3. 코드 작성 규칙과 리팩토링 결과를 기록해 사람과 AI가 일관된 구조로 작업하는 방법을 검토한다.
