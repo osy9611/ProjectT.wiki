@@ -72,10 +72,10 @@ stateDiagram-v2
 ```csharp
 public static T GetManager<T>() where T : ManagerBase
 {
-    if (s_instance == null || s_instance.host == null)
+    if (s_instance == null)
         throw new InvalidOperationException("Global is not available.");
 
-    return s_instance.host.GetInitialized<T>();
+    return s_instance.host.GetReadyManager<T>();
 }
 ```
 
