@@ -1,0 +1,22 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TB
+    subgraph Game["게임 코드"]
+        Actor["ComBaseActor<br/>IAbilityOwner"]
+        Adapter["SkillAdapter<br/>SkillDefinitions · Action_*"]
+        Table["DesignTable · Global.Table"]
+    end
+    subgraph Core["AbilitySystem 코어"]
+        Agent["SkillAgent"]
+        SAC["SkillActionController<br/>BaseSkillAction"]
+        EC["EffectController<br/>EffectBehavior"]
+        Status["Status · StatId"]
+        Defs["SkillDefinition<br/>EffectDefinition · SkillTag"]
+    end
+    Actor -->|"Open · Tick · Cancel · Release"| Agent
+    Actor -->|"Release"| Status
+    Agent --> SAC
+    Agent --> EC
+    EC -->|"수정자 · 자원 피해"| Status
+    SAC -->|"ApplyEffects"| Agent
+    Adapter -->|"정의 생성"| Defs
+    Adapter --> Table
