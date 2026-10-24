@@ -1,0 +1,27 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    S1["요청 검사, 등록된 인스턴스 재사용<br/>share"]
+    S2["진행 중 생성 등록, 호출자마다 따로 대기<br/>caller-cancel"]
+    S3["프리팹 로드"]
+    S4["프리팹 검사<br/>layer"]
+    S5["비활성 인스턴스 생성, OnEnter<br/>binding"]
+    S6["System이면 앱 Scope 소유 추가, 등록"]
+    S7["대기자에게 결과 전달<br/>sync-reentrant"]
+    F1["거부<br/>등록된 인스턴스는 그대로<br/>wrong-type · sync-async"]
+    F3["공유 생성 취소<br/>모든 대기자가 취소로 끝나고 등록하지 않는다<br/>clear-pending · remove-pending · lifetime"]
+    F4["프리팹 거절<br/>인스턴스를 만들기 전에 예외<br/>inactive-root"]
+    F5["OnEnter 실패·도중 취소<br/>인스턴스 파괴, 대기자에게 전달<br/>init-fail · leave-fail · reentrant-clear<br/>waiter-fail · orphan-fail · orphan-cancel"]
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7
+    S1 -.-> F1
+    S3 -.-> F3
+    S4 -.-> F4
+    S5 -.-> F5
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class S1,S7 edge
+    class S2,S3,S4,S5,S6 step
+    class F1,F3,F4,F5 fail
