@@ -1,0 +1,21 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    L1["바뀐 엑셀만 XML로 변환<br/>테스트 없음"]
+    L2["LOCALNAME 검사, 해시로 ID 고정<br/>테스트 없음"]
+    L3["StringDef, LocalData 생성, DLL 컴파일<br/>테스트 없음"]
+    L4["DLL 배치, 언어별 bytes 내보내기<br/>테스트 없음"]
+    L5["종료 코드 0<br/>테스트 없음"]
+    G1["Local 폴더 없음<br/>종료 코드 1"]
+    G2["빈 이름, 잘못된 이름, 중복, ID 충돌<br/>DLL 없이 종료 코드 1"]
+
+    L1 --> L2 --> L3 --> L4 --> L5
+    L1 -.-> G1
+    L2 -.-> G2
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class L1,L5 edge
+    class L2,L3,L4 step
+    class G1,G2 fail

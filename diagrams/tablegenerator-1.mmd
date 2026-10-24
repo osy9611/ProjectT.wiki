@@ -1,0 +1,30 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    T1["명령과 인자 해석<br/>테스트 없음"]
+    T2["바뀐 엑셀만 XML로 변환<br/>테스트 없음"]
+    T3["모든 XML의 스키마와 행 읽기<br/>read"]
+    T4["스키마 검사, PK 중복 검사<br/>테스트 없음"]
+    T5["테이블 클래스 생성<br/>unchanged · layout"]
+    T6["DataMgr 생성, DLL 컴파일<br/>compile · wide-key"]
+    T7["DLL 배치, bytes 내보내기<br/>round-trip"]
+    T8["종료 코드 0<br/>테스트 없음"]
+    F1["사용법 오류<br/>종료 코드 2"]
+    F2["엑셀 변환 예외<br/>종료 코드 1"]
+    F4["읽기·검사 진단 오류<br/>코드와 데이터 없이 종료 코드 1"]
+    F6["컴파일 오류<br/>종료 코드 1"]
+    F7["Insert가 false<br/>PK 중복 예외, 종료 코드 1"]
+
+    T1 --> T2 --> T3 --> T4 --> T5 --> T6 --> T7 --> T8
+    T1 -.-> F1
+    T2 -.-> F2
+    T4 -.-> F4
+    T6 -.-> F6
+    T7 -.-> F7
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class T1,T8 edge
+    class T2,T3,T4,T5,T6,T7 step
+    class F1,F2,F4,F6,F7 fail
