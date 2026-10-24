@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Created
+    Created --> Entering: EnterAsync, OnInitialize, OnEnter
+    Entering --> Prepared
+    Prepared --> Active: Activate, OnActivate
+    Created --> Stopped: Stop
+    Entering --> Stopped: Stop, OnFinalize
+    Prepared --> Stopped: Stop, OnFinalize
+    Active --> Stopped: Stop, OnFinalize

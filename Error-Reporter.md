@@ -28,40 +28,7 @@
 
 아래 그림은 오류 한 건이 발생해서 파일에 기록되기까지를 `ErrorReporter`, `Global`, `FileErrorSink` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 걸러지거나 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    S1["오류 발생, 아무 스레드<br/>LogException · 로그 훅 · UniTask 훅<br/>unitask"]
-    S2["Report가 콘솔에 한 번 쓰고<br/>Aggregate는 내부 예외마다 같은 id로 나눈다<br/>aggregate"]
-    S3["큐에 넣는다<br/>queue-cap"]
-    S4["Global.Update의 finally에서 Flush<br/>시작 시점의 개수만 꺼낸다<br/>update-flush"]
-    S5["지문 계산, 지문별 횟수 집계<br/>fingerprint · fp-cap"]
-    S6["sink마다 묶음 하나를 Write<br/>sink-fail"]
-    S7["FileErrorSink가 errors.log에 추가<br/>1MB를 넘으면 errors.1.log로 회전<br/>rotate"]
-    F2["수집하지 않음<br/>null, 자기 콘솔 출력,<br/>Exception·Error·Assert 밖의 로그<br/>cancel · recapture"]
-    F3["큐 한도 1000 초과<br/>개수만 세고<br/>다음 Flush에서 한 건으로 보고<br/>queue-cap"]
-    F5["반복 지문<br/>1~5번째와 10의 거듭제곱 번째만<br/>묶음에 넣는다<br/>repeat"]
-    F6["sink 예외<br/>세션 동안 제외하고<br/>그 실패를 다시 보고<br/>sink-fail"]
-    F7["일시적 I/O 실패<br/>회전을 건너뛰거나 묶음을 버리고<br/>다음 기록에 버린 수를 남긴다<br/>transient"]
-    X["초기화·종료 경계<br/>Global이 초기화 실패와 종료 오류를<br/>한 번 보고하고, 종료 때 Flush한 뒤<br/>sink를 해제한다<br/>init-cancel · init-message · late-fail<br/>init-waiters · shutdown-once · sinks-once"]
-
-    S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7
-    S2 -.-> F2
-    S3 -.-> F3
-    S5 -.-> F5
-    S6 -.-> F6
-    S7 -.-> F7
-    S7 ~~~ X
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class S1,S7 edge
-    class S2,S3,S4,S5,S6 step
-    class F2,F3,F5,F6,F7 fail
-    class X stop
-```
+![오류는 아무 스레드에서 큐에 들어가고 메인 스레드의 Flush가 sink로 보낸다](images/error-reporter-1.svg)
 
 그림에 담지 않은 조건은 다음과 같다.
 

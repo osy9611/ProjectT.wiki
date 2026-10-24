@@ -22,55 +22,13 @@
 
 씬 컴포넌트는 `SceneRoot` 아래 새 GameObject에 붙는다. 씬 경로는 `Global.Table.SceneDataInfos`에서 찾는다. `SceneBase`의 상태는 다음 순서로 진행하고, 어느 상태에서든 `Stop`으로 `Stopped`가 된다.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Created
-    Created --> Entering: EnterAsync, OnInitialize, OnEnter
-    Entering --> Prepared
-    Prepared --> Active: Activate, OnActivate
-    Created --> Stopped: Stop
-    Entering --> Stopped: Stop, OnFinalize
-    Prepared --> Stopped: Stop, OnFinalize
-    Active --> Stopped: Stop, OnFinalize
-```
+![씬마다 SceneBase와 ResourceScope를 SceneEntry 하나로 묶는다](images/scenemanager-1.svg)
 
 ## Single 전환은 정지, 언로드, Scope 교체, 로드, 진입 순서로 진행한다
 
 아래 그림은 `TransitionAsync<T>`의 Single 전환을 `SceneManager` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    S1["요청 검사<br/>overlap · bad-target"]
-    S2["입력 차단, 전환 화면 표시<br/>show-fail"]
-    S3["이전 씬 정지, 씬 풀 정리<br/>pool · stop-fail"]
-    S4["임시 위젯, 공간 음원 정리<br/>widgets"]
-    S5["언로드, Scope 교체, 에셋 정리<br/>sweep"]
-    S6["새 씬 로드<br/>load-fail"]
-    S7["진입, 화면 숨김, 활성화<br/>primary-fail"]
-    S8["입력 허용, 완료<br/>order"]
-    F1["거부<br/>현재 씬은 그대로"]
-    F2["전환 화면 실패<br/>이전 씬 유지, 입력 허용"]
-    F6["네이티브 로드 실패<br/>빈 Scope로 교체 후 예외"]
-    F7["진입·활성화 실패<br/>새 씬 정지, 다음 전환이 복구"]
-    X["어느 단계에서든 매니저 종료<br/>취소로 끝나고 새 Scope와 언로드를 시작하지 않는다<br/>late-load · late-enter · late-hide · canceled"]
-
-    S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8
-    S1 -.-> F1
-    S2 -.-> F2
-    S6 -.-> F6
-    S7 -.-> F7
-    S8 ~~~ X
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class S1,S8 edge
-    class S2,S3,S4,S5,S6,S7 step
-    class F1,F2,F6,F7 fail
-    class X stop
-```
+![Single 전환은 정지, 언로드, Scope 교체, 로드, 진입 순서로 진행한다](images/scenemanager-2.svg)
 
 그림에 담지 않은 조건은 다음과 같다.
 

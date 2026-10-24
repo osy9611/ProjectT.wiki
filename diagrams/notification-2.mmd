@@ -1,0 +1,29 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    P1["id, 작업 허용 검사<br/>args · lifecycle"]
+    P2["소유자가 취소된 구독 제거, 스냅샷 복사<br/>snapshot · recursive"]
+    P3["리스너마다 매니저 작업 허용 확인<br/>lifetime-cancel · shutdown"]
+    P4["리스너마다 소유자 토큰 확인<br/>owner-cancel · worker-cancel"]
+    P5["리스너 호출<br/>order · isolation"]
+    P6["스냅샷 끝, 완료<br/>snapshot"]
+    G1["거부<br/>예외를 던지고<br/>아무도 호출하지 않는다"]
+    G3["중단<br/>남은 리스너를<br/>호출하지 않는다"]
+    G4["건너뜀<br/>다음 리스너로"]
+    G5["예외 전파<br/>남은 리스너를<br/>호출하지 않는다<br/>exception"]
+    X["매니저 종료<br/>수명 토큰 취소 뒤 OnShutdown이<br/>모든 목록을 비운다<br/>이후 Subscribe와 Publish는 거부한다<br/>lifecycle"]
+
+    P1 --> P2 --> P3 --> P4 --> P5 --> P6
+    P1 -.-> G1
+    P3 -.-> G3
+    P4 -.-> G4
+    P5 -.-> G5
+    P6 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class P1,P6 edge
+    class P2,P3,P4,P5 step
+    class G1,G3,G4,G5 fail
+    class X stop

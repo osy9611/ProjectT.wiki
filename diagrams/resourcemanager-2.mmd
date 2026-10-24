@@ -1,0 +1,19 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    R1["ResourceScope.Dispose, 두 번째 호출은 무시<br/>retain"]
+    R2["Scope 토큰 취소:<br/>대기자와 풀 같은 구독자가 먼저 정리<br/>pool-order · scene-reset"]
+    R3["Scope 목록에서 빼고<br/>모든 리소스의 Owners에서 뗀다<br/>retain · sprite-app"]
+    R4["소유 Scope가 0개인 리소스만<br/>목록에서 빼고 해제(OnRelease, 핸들 해제)<br/>sprite-share · disposed-read"]
+    R5["토큰 소스 정리"]
+    G4["로드가 끝나기 전에 해제<br/>늦게 끝난 로드는 무시되고<br/>새 요청은 새로 로드<br/>stale-op"]
+
+    R1 --> R2 --> R3 --> R4 --> R5
+    R4 -.-> G4
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class R1,R5 edge
+    class R2,R3,R4 step
+    class G4 fail

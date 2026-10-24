@@ -27,58 +27,9 @@
 
 아래 두 그림은 `LoadResourceAsync`의 로드와 `ResourceScope.Dispose`의 Scope 해제를 코드의 호출 순서대로 그렸고, 왼쪽 줄이 정상 흐름, 점선으로 이은 오른쪽 상자가 그 단계에서 실패했을 때의 결과, 각 상자 아랫줄이 검증 절 표의 꼬리표다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    S1["호출자 토큰 확인, Scope 선택,<br/>주소와 타입 검사<br/>pre-canceled · reject"]
-    S2["리소스를 쓰거나 새로 만들어 로드 시작,<br/>Owners에 Scope 추가<br/>share · app-owner · derived · preload"]
-    S3["대기: 비동기는 Scope·호출자 토큰으로,<br/>동기는 핸들 완료로<br/>sync-join · cancel-one<br/>scene-reset · sprite-cancel"]
-    S4["실패 검사<br/>throw-start · sync-throw · fail-retry<br/>fail-same · preload-fail"]
-    S5["결과 반환(Asset, GetSprite)<br/>sprite-share · sprite-name · disposed-read"]
-    F1["거부<br/>로드를 시작하지 않고<br/>리소스를 남기지 않는다"]
-    F3["대기 취소<br/>호출자 토큰은 그 대기만,<br/>Scope 해제는 그 Scope의 대기자 모두"]
-    F4["로드 실패<br/>목록에서 빠지고 핸들을 한 번 해제,<br/>대기자 모두 최초 예외,<br/>다음 요청은 새로 로드"]
-    F5["해제된 리소스 읽기<br/>ObjectDisposedException"]
-    X["어느 단계에서든 매니저 종료<br/>남은 Scope를 모두 해제해 대기를 취소하고<br/>이후 로드는 거부한다<br/>shutdown"]
+![로드는 Scope를 고른 뒤 리소스를 공유하고, Scope 해제는 취소 뒤 소유를 뗀다 1](images/resourcemanager-1.svg)
 
-    S1 --> S2 --> S3 --> S4 --> S5
-    S1 -.-> F1
-    S3 -.-> F3
-    S4 -.-> F4
-    S5 -.-> F5
-    S5 ~~~ X
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class S1,S5 edge
-    class S2,S3,S4 step
-    class F1,F3,F4,F5 fail
-    class X stop
-```
-
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    R1["ResourceScope.Dispose, 두 번째 호출은 무시<br/>retain"]
-    R2["Scope 토큰 취소:<br/>대기자와 풀 같은 구독자가 먼저 정리<br/>pool-order · scene-reset"]
-    R3["Scope 목록에서 빼고<br/>모든 리소스의 Owners에서 뗀다<br/>retain · sprite-app"]
-    R4["소유 Scope가 0개인 리소스만<br/>목록에서 빼고 해제(OnRelease, 핸들 해제)<br/>sprite-share · disposed-read"]
-    R5["토큰 소스 정리"]
-    G4["로드가 끝나기 전에 해제<br/>늦게 끝난 로드는 무시되고<br/>새 요청은 새로 로드<br/>stale-op"]
-
-    R1 --> R2 --> R3 --> R4 --> R5
-    R4 -.-> G4
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class R1,R5 edge
-    class R2,R3,R4 step
-    class G4 fail
-```
+![로드는 Scope를 고른 뒤 리소스를 공유하고, Scope 해제는 취소 뒤 소유를 뗀다 2](images/resourcemanager-2.svg)
 
 그림에 담지 않은 조건은 다음과 같다.
 

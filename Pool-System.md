@@ -27,41 +27,7 @@
 
 아래 그림은 경로로 대여하는 `Global.Pool.Get`부터 `Global.Pool.Return`까지를 `PoolManager`, `GameObjectPool`, `PooledObject` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    S1["Scope 확인, 닫힌 Scope 확인<br/>closed · clear-lease · shutdown"]
-    S2["그 Scope로 원본 로드<br/>load-cancel"]
-    S3["Scope와 원본의 풀을 찾거나 만든다<br/>scopes · same-name"]
-    S4["쉬는 객체를 꺼내거나 만들고 대여 목록에 넣는다<br/>invalid-cached"]
-    S5["부모 지정 뒤 자식 OnGet 호출<br/>parent · get-fail"]
-    S6["SetActive(true), 대여 완료<br/>parent"]
-    S7["반납 요청, 자식 OnReturn 호출<br/>return-fail · return-throw"]
-    S8["비활성화, Root로 이동, 쉬는 목록에 넣는다<br/>retry"]
-    F1["닫힌 Scope 거부<br/>풀도 로드도 만들지 않는다"]
-    F2["수명 토큰 취소 뒤 거부<br/>반납은 계속 받는다"]
-    F3["Scope 해제로 로드 취소<br/>늦은 인스턴스를 만들지 않는다"]
-    F5["OnGet 실패<br/>예외 전파, 대여 중으로 남아 Clear가 회수"]
-    F7["OnReturn 실패<br/>예외 전파, 대여 중으로 남고 다시 내주지 않는다"]
-    X["어느 콜백에서든 같은 풀을 바꾸면 거부<br/>풀은 그대로 쓸 수 있다<br/>reentry"]
-
-    S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8
-    S1 -.-> F1
-    S1 -.-> F2
-    S2 -.-> F3
-    S5 -.-> F5
-    S7 -.-> F7
-    S8 ~~~ X
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class S1,S8 edge
-    class S2,S3,S4,S5,S6,S7 step
-    class F1,F2,F3,F5,F7 fail
-    class X stop
-```
+![대여는 Scope와 풀을 확인한 뒤 활성화하고, Scope 정리는 닫은 뒤 풀을 해제한다](images/pool-system-1.svg)
 
 그림에 담지 않은 조건은 다음과 같다.
 

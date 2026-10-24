@@ -1,0 +1,28 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    E1["OnApplicationQuit, OnDestroy가 Global.Shutdown 호출"]
+    E2["ManagerHost.Shutdown 사유와 상태 검사"]
+    E3["호스트 Stopping, 공유 수명 토큰 취소<br/>shutdown-work"]
+    E4["시작한 매니저를 역순으로 Stopping, OnShutdown, 루트 파괴, Stopped<br/>reverse-order · root"]
+    E5["호스트 Stopped, Global.Shutdown이 모은 예외를 한 번 보고하고 sink 해제<br/>global-instance"]
+    G2["InitializationFailure 사유<br/>ArgumentException, 호스트는 그대로<br/>reserved-reason"]
+    G5["이미 Stopping, Stopped, Failed<br/>아무것도 하지 않는다<br/>reverse-order · cleanup-errors"]
+    G3["취소 콜백 예외<br/>모아 두고 매니저 정리 계속<br/>cancel-throw"]
+    G4["OnShutdown 실패<br/>루트 파괴와 다음 매니저 정리 계속, 예외 모음<br/>cleanup-fail"]
+    X["Update, Pause 순회 중 종료<br/>남은 매니저 콜백을 건너뛴다<br/>update-stop"]
+
+    E1 --> E2 --> E3 --> E4 --> E5
+    E2 -.-> G2
+    E2 -.-> G5
+    E3 -.-> G3
+    E4 -.-> G4
+    E5 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class E1,E5 edge
+    class E2,E3,E4 step
+    class G2,G5,G3,G4 fail
+    class X stop

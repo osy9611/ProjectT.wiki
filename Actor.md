@@ -28,66 +28,11 @@ Actor는 MonoBehaviour 하나(`ComBaseActor`)다. 풀에서 대여한 뒤 공개
 
 아래 두 그림은 Actor 하나를 대여해 스폰하고 반납할 때까지를 `ComBaseActor` 코드의 호출 순서대로 그렸다. 첫 그림은 스폰, 둘째 그림은 비활성화와 스폰 종료다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    S1["대여, 설정 함수, Spawn() 상태 검사<br/>first-borrow · spawn-twice"]
-    S2["초기화 보정, OnInit<br/>base-awake · init-retry"]
-    S3["스폰 번호 증가, 스킬 등록 열기, OnEnter<br/>enter-fail · enter-enable"]
-    S4["활성화, 입력 컨텍스트 추가, Enable<br/>inactive-spawn · enable-fail"]
-    S5["Active, 프레임마다 스킬 틱, OnUpdate, OnLateUpdate<br/>tick-order"]
-    F1["거부<br/>상태는 그대로"]
-    F2["OnInit 실패<br/>None 유지, 다음 Spawn()이 다시 초기화"]
-    F3["진입 실패(EnterFailed)<br/>활성화·재스폰 거부, 반납이 정리"]
-    F4["Enable 실패<br/>격리하지 않고 Active 유지"]
-    F5["틱·OnUpdate 실패<br/>격리하지 않고 Active 유지"]
-
-    S1 --> S2 --> S3 --> S4 --> S5
-    S1 -.-> F1
-    S2 -.-> F2
-    S3 -.-> F3
-    S4 -.-> F4
-    S5 -.-> F5
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class S1,S5 edge
-    class S2,S3,S4 step
-    class F1,F2,F3,F4,F5 fail
-```
+![스폰은 검사, 초기화 보정, 진입, 활성화 순서로 진행하고 스폰 종료는 반납과 파괴가 맡는다 1](images/actor-1.svg)
 
 스폰된 Actor는 다음 그림의 경로로 비활성화되고 스폰을 끝낸다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    E1["Active<br/>스폰 중"]
-    E2["일반 비활성화와 재활성화, 스폰 유지<br/>plain-disable"]
-    E3["반납 요청 검사<br/>return-reject · call-reject"]
-    E4["스폰 종료: 비활성화, 입력 리셋, 스킬·Status 해제, OnRelease<br/>release-once · module-order"]
-    E5["None, 풀이 비활성화하고 재대여 가능<br/>reborrow"]
-    G2["격리 상태(Faulted)<br/>입력 분리, 파괴가 스폰 종료"]
-    G3["반납 거부<br/>대여 유지, 호출이 끝난 뒤 다시 반납"]
-    G4["격리 상태(EndFaulted)<br/>반납 거부, 파괴는 스폰 종료를 건너뜀<br/>end-fail"]
-    X["어느 단계에서든 파괴(OnDestroy)<br/>스폰 종료를 실행하고 Destroyed가 되며 입력 등록을 모두 해제한다<br/>destroy · scene-stop"]
-
-    E1 --> E2 --> E3 --> E4 --> E5
-    E2 -.-> G2
-    E3 -.-> G3
-    E4 -.-> G4
-    E5 ~~~ X
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class E1,E5 edge
-    class E2,E3,E4 step
-    class G2,G3,G4 fail
-    class X stop
-```
+![스폰은 검사, 초기화 보정, 진입, 활성화 순서로 진행하고 스폰 종료는 반납과 파괴가 맡는다 2](images/actor-2.svg)
 
 그림에 담지 않은 조건은 다음과 같다.
 

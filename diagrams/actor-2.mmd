@@ -1,0 +1,26 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    E1["Active<br/>스폰 중"]
+    E2["일반 비활성화와 재활성화, 스폰 유지<br/>plain-disable"]
+    E3["반납 요청 검사<br/>return-reject · call-reject"]
+    E4["스폰 종료: 비활성화, 입력 리셋, 스킬·Status 해제, OnRelease<br/>release-once · module-order"]
+    E5["None, 풀이 비활성화하고 재대여 가능<br/>reborrow"]
+    G2["격리 상태(Faulted)<br/>입력 분리, 파괴가 스폰 종료"]
+    G3["반납 거부<br/>대여 유지, 호출이 끝난 뒤 다시 반납"]
+    G4["격리 상태(EndFaulted)<br/>반납 거부, 파괴는 스폰 종료를 건너뜀<br/>end-fail"]
+    X["어느 단계에서든 파괴(OnDestroy)<br/>스폰 종료를 실행하고 Destroyed가 되며 입력 등록을 모두 해제한다<br/>destroy · scene-stop"]
+
+    E1 --> E2 --> E3 --> E4 --> E5
+    E2 -.-> G2
+    E3 -.-> G3
+    E4 -.-> G4
+    E5 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class E1,E5 edge
+    class E2,E3,E4 step
+    class G2,G3,G4 fail
+    class X stop

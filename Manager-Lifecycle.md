@@ -22,16 +22,7 @@
 
 매니저 하나의 상태는 다음과 같이 바뀐다.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Created
-    Created --> Initializing: InitializeAsync
-    Initializing --> Ready: OnInitializeAsync 완료
-    Initializing --> Stopping: 종료 요청 또는 초기화 실패
-    Ready --> Stopping: Shutdown
-    Stopping --> Stopped
-    Stopped --> [*]
-```
+![Global은 진입점이고 순서는 ManagerHost가 관리한다](images/manager-lifecycle-1.svg)
 
 `Failed`는 매니저가 아닌 호스트의 최종 상태다. 초기화가 실패하면 호스트는 시작한 매니저를 역순으로 정리한 뒤 `Failed`가 된다. 시작하지 않은 매니저는 `Created`로 남는다.
 
@@ -39,66 +30,11 @@ stateDiagram-v2
 
 아래 두 그림은 `Global`, `ManagerHost`, `ManagerBase` 코드의 호출 순서대로 그렸다. 첫 그림은 초기화, 둘째 그림은 종료다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    S1["Awake, AfterSceneLoad가 Init 호출<br/>global-instance"]
-    S2["sink 지정, DontDestroyOnLoad, ManagerHost 생성, RegisterManagers<br/>same-ref · absent-global"]
-    S3["매니저를 등록 순서로 초기화, 끝난 매니저부터 Ready<br/>partial-ready"]
-    S4["호스트 Ready, 준비 대기자 깨움, 일시정지 상태 전달<br/>ready-wait · early-waiter · waiter-cancel"]
-    F1["두 번째 Global<br/>컴포넌트 파괴, 활성 인스턴스 유지"]
-    F2["중복 등록, 초기화 시작 뒤 등록<br/>예외, 호스트는 그대로<br/>registration"]
-    F3["매니저 초기화 실패<br/>시작한 매니저 역순 정리, 호스트 Failed, 오류는 Global 초기화 경계에서 한 번 보고<br/>startup-fail · cleanup-errors<br/>dependency-order"]
-    X["초기화 전이나 도중에 종료<br/>준비 대기는 취소로 끝나고<br/>늦게 끝난 매니저도 Ready가 되지 않는다<br/>shutdown-before-init · shutdown-during-init<br/>reentrant-cancel"]
-
-    S1 --> S2 --> S3 --> S4
-    S1 -.-> F1
-    S2 -.-> F2
-    S3 -.-> F3
-    S4 ~~~ X
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class S1,S4 edge
-    class S2,S3 step
-    class F1,F2,F3 fail
-    class X stop
-```
+![초기화는 Awake에서 등록 순서로, 종료는 토큰 취소 뒤 역순으로 진행한다 1](images/manager-lifecycle-2.svg)
 
 초기화된 호스트는 다음 그림의 경로로 종료한다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    E1["OnApplicationQuit, OnDestroy가 Global.Shutdown 호출"]
-    E2["ManagerHost.Shutdown 사유와 상태 검사"]
-    E3["호스트 Stopping, 공유 수명 토큰 취소<br/>shutdown-work"]
-    E4["시작한 매니저를 역순으로 Stopping, OnShutdown, 루트 파괴, Stopped<br/>reverse-order · root"]
-    E5["호스트 Stopped, Global.Shutdown이 모은 예외를 한 번 보고하고 sink 해제<br/>global-instance"]
-    G2["InitializationFailure 사유<br/>ArgumentException, 호스트는 그대로<br/>reserved-reason"]
-    G5["이미 Stopping, Stopped, Failed<br/>아무것도 하지 않는다<br/>reverse-order · cleanup-errors"]
-    G3["취소 콜백 예외<br/>모아 두고 매니저 정리 계속<br/>cancel-throw"]
-    G4["OnShutdown 실패<br/>루트 파괴와 다음 매니저 정리 계속, 예외 모음<br/>cleanup-fail"]
-    X["Update, Pause 순회 중 종료<br/>남은 매니저 콜백을 건너뛴다<br/>update-stop"]
-
-    E1 --> E2 --> E3 --> E4 --> E5
-    E2 -.-> G2
-    E2 -.-> G5
-    E3 -.-> G3
-    E4 -.-> G4
-    E5 ~~~ X
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class E1,E5 edge
-    class E2,E3,E4 step
-    class G2,G5,G3,G4 fail
-    class X stop
-```
+![초기화는 Awake에서 등록 순서로, 종료는 토큰 취소 뒤 역순으로 진행한다 2](images/manager-lifecycle-3.svg)
 
 그림에 담지 않은 조건은 다음과 같다.
 

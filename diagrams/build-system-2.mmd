@@ -1,0 +1,29 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    A1["Firebase 프로필, 빌더 활성화<br/>settings"]
+    A2["CleanPlayerContent, BuildPlayerContent<br/>content"]
+    A3["번들 업로드, 모든 파일 완료까지 대기<br/>upload-wait · upload-fail"]
+    A4["플랫폼별 플레이어 빌드<br/>player-fail"]
+    A5["PostBuild, 로컬 번들 폴더 삭제<br/>success"]
+    A6["Exit(0), Jenkins가 로그와 산출물 보관<br/>exit-once"]
+    G1["설정 에셋, 프로필, 빌더 없음<br/>콘텐츠 빌드 전에 Exit(1)"]
+    G2["빌드 예외나 결과 Error<br/>업로드 전에 Exit(1)"]
+    G3["업로드 실패<br/>원래 예외로 Exit(1), 빌드와 삭제 안 함"]
+    G4["예외나 Succeeded가 아닌 결과<br/>Exit(1), 로컬 번들은 남음"]
+    X["어느 단계든 Exit(1)이면<br/>build.ps1이 1로 끝나고 Jenkins는 로그만 보관<br/>exit-once"]
+
+    A1 --> A2 --> A3 --> A4 --> A5 --> A6
+    A1 -.-> G1
+    A2 -.-> G2
+    A3 -.-> G3
+    A4 -.-> G4
+    A6 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class A1,A6 edge
+    class A2,A3,A4,A5 step
+    class G1,G2,G3,G4 fail
+    class X stop

@@ -31,64 +31,9 @@ Project J는 Jenkins로 Unity 플레이어만 빌드했다. Project T에서 Addr
 
 아래 두 그림은 Jenkins 빌드 한 번을 `Jenkinsfile`, `build.ps1`, `BuildMgr`, `AddressableBuild` 코드의 실행 순서대로 그렸다. 첫 그림은 Jenkins에서 버전 적용까지, 둘째 그림은 Addressables 빌드부터 종료까지다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    J1["Checkout, Git LFS 받기<br/>테스트 없음"]
-    J2["build.ps1 인자 바인딩과 범위 검사<br/>테스트 없음"]
-    J3["Unity를 요청한 타깃으로 -batchmode 실행<br/>테스트 없음"]
-    J4["PreBuild 명령줄 인자 읽기, 검증<br/>args-reject · args-missing · args-number · args-accept"]
-    J5["앱 버전, 빌드 번호 적용<br/>version"]
-    J6["Addressables 빌드로 이어짐<br/>둘째 그림"]
-    F1["Checkout 실패<br/>Build 단계를 실행하지 않음"]
-    F2["바인딩 오류<br/>Unity를 띄우지 않고 Jenkins 실패"]
-    F4["거부<br/>버전 적용과 외부 작업 전에 Exit(1)"]
+![Jenkins 빌드는 인자 검사, 버전 적용, Addressables 빌드, 업로드, 플레이어 빌드 순서로 진행한다 1](images/build-system-1.svg)
 
-    J1 --> J2 --> J3 --> J4 --> J5 --> J6
-    J1 -.-> F1
-    J2 -.-> F2
-    J4 -.-> F4
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class J1,J6 edge
-    class J2,J3,J4,J5 step
-    class F1,F2,F4 fail
-```
-
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    A1["Firebase 프로필, 빌더 활성화<br/>settings"]
-    A2["CleanPlayerContent, BuildPlayerContent<br/>content"]
-    A3["번들 업로드, 모든 파일 완료까지 대기<br/>upload-wait · upload-fail"]
-    A4["플랫폼별 플레이어 빌드<br/>player-fail"]
-    A5["PostBuild, 로컬 번들 폴더 삭제<br/>success"]
-    A6["Exit(0), Jenkins가 로그와 산출물 보관<br/>exit-once"]
-    G1["설정 에셋, 프로필, 빌더 없음<br/>콘텐츠 빌드 전에 Exit(1)"]
-    G2["빌드 예외나 결과 Error<br/>업로드 전에 Exit(1)"]
-    G3["업로드 실패<br/>원래 예외로 Exit(1), 빌드와 삭제 안 함"]
-    G4["예외나 Succeeded가 아닌 결과<br/>Exit(1), 로컬 번들은 남음"]
-    X["어느 단계든 Exit(1)이면<br/>build.ps1이 1로 끝나고 Jenkins는 로그만 보관<br/>exit-once"]
-
-    A1 --> A2 --> A3 --> A4 --> A5 --> A6
-    A1 -.-> G1
-    A2 -.-> G2
-    A3 -.-> G3
-    A4 -.-> G4
-    A6 ~~~ X
-
-    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
-    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
-    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
-    class A1,A6 edge
-    class A2,A3,A4,A5 step
-    class G1,G2,G3,G4 fail
-    class X stop
-```
+![Jenkins 빌드는 인자 검사, 버전 적용, Addressables 빌드, 업로드, 플레이어 빌드 순서로 진행한다 2](images/build-system-2.svg)
 
 그림에 담지 않은 조건은 다음과 같다.
 

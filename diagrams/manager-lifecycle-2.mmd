@@ -1,0 +1,25 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    S1["Awake, AfterSceneLoad가 Init 호출<br/>global-instance"]
+    S2["sink 지정, DontDestroyOnLoad, ManagerHost 생성, RegisterManagers<br/>same-ref · absent-global"]
+    S3["매니저를 등록 순서로 초기화, 끝난 매니저부터 Ready<br/>partial-ready"]
+    S4["호스트 Ready, 준비 대기자 깨움, 일시정지 상태 전달<br/>ready-wait · early-waiter · waiter-cancel"]
+    F1["두 번째 Global<br/>컴포넌트 파괴, 활성 인스턴스 유지"]
+    F2["중복 등록, 초기화 시작 뒤 등록<br/>예외, 호스트는 그대로<br/>registration"]
+    F3["매니저 초기화 실패<br/>시작한 매니저 역순 정리, 호스트 Failed, 오류는 Global 초기화 경계에서 한 번 보고<br/>startup-fail · cleanup-errors<br/>dependency-order"]
+    X["초기화 전이나 도중에 종료<br/>준비 대기는 취소로 끝나고<br/>늦게 끝난 매니저도 Ready가 되지 않는다<br/>shutdown-before-init · shutdown-during-init<br/>reentrant-cancel"]
+
+    S1 --> S2 --> S3 --> S4
+    S1 -.-> F1
+    S2 -.-> F2
+    S3 -.-> F3
+    S4 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class S1,S4 edge
+    class S2,S3 step
+    class F1,F2,F3 fail
+    class X stop
