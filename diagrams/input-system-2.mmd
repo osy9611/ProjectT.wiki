@@ -1,0 +1,29 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    A1["초기화, 시작 장치 페어링<br/>project-actions · event-system<br/>pairing · switch"]
+    A2["씬 잠금, UI 포커스 변경<br/>ui-focus · pad-select"]
+    A3["다른 장치의 버튼 눌림<br/>그 장치로 전환, 전환 프레임 기록<br/>switch-press"]
+    A4["장치 분실·복구 판정<br/>mouse-lost"]
+    A5["ApplyInputStateInternal<br/>탐색, UI 모듈, 게임 입력 계산<br/>ui-gates"]
+    A6["다음 프레임 OnUpdate가 다시 판정<br/>nav-next-frame · switch-frame"]
+    B1["프로젝트 전역 에셋 없음<br/>초기화 실패<br/>missing-actions"]
+    B3["눌림 기준 미만, 지원 스킴 없음<br/>무시, 장치 유지"]
+    B4["페어링된 장치가 없으면 분실<br/>게임 입력만 막고 통지<br/>device-lost · notify"]
+    B5["게임 입력 차단<br/>액션을 끄고 모든 컨텍스트 onReset<br/>focus-reset"]
+    X["매니저 종료<br/>유저 제거, 공유 에셋의 장치 제한 해제<br/>Controller 해제<br/>user-shutdown"]
+
+    A1 --> A2 --> A3 --> A4 --> A5 --> A6
+    A1 -.-> B1
+    A3 -.-> B3
+    A4 -.-> B4
+    A5 -.-> B5
+    A6 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class A1,A6 edge
+    class A2,A3,A4,A5 step
+    class B1,B3,B4,B5 fail
+    class X stop

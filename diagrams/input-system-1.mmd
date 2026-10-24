@@ -1,0 +1,29 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    S1["OnInit에서 InputContext 생성, Bind"]
+    S2["RegisterInputContext, 목록에 기록<br/>register-now · register-invalid"]
+    S3["활성화, Global.Input.AddContext<br/>spawn-register"]
+    S4["우선순위 순 입력 전달<br/>consume이면 아래로 보내지 않음<br/>priority · pass-through"]
+    S5["비활성화·스폰 종료<br/>모두 분리한 뒤 onReset<br/>pool-disable"]
+    S6["파괴, UnregisterInputContext<br/>destroy"]
+    F1["경로 형식 오류<br/>Bind가 예외<br/>bind-invalid"]
+    F2["다른 Controller에 붙음, 없는 액션<br/>예외, Actor 목록은 그대로<br/>shared-input"]
+    F5["onReset 실패<br/>첫 예외 전파, Actor 격리<br/>disable-fail"]
+    F6["파괴 중 실패<br/>예외 전파, 입력 등록은 해제<br/>destroy-fail"]
+    X["어느 단계에서든 InputManager 종료<br/>Controller가 컨텍스트를 모두 분리한 뒤 리셋<br/>뒤이은 스폰 종료와 파괴는<br/>Global.Input을 조회하지 않는다<br/>release-reset · input-shutdown"]
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6
+    S1 -.-> F1
+    S2 -.-> F2
+    S5 -.-> F5
+    S6 -.-> F6
+    S6 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class S1,S6 edge
+    class S2,S3,S4,S5 step
+    class F1,F2,F5,F6 fail
+    class X stop
