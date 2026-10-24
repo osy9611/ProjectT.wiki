@@ -1,74 +1,51 @@
 # Pool System
 
-`PoolManager`(`Global.Pool`)는 `ResourceScope`와 원본 프리팹마다 `GameObjectPool`을 하나씩 두고, Scope가 해제되면 그 Scope의 풀을 원본 리소스보다 먼저 정리한다. 반납은 `IPoolable.OnReturn` 콜백이 모두 성공한 뒤에만 객체를 쉬는 목록으로 옮기므로, 반납에 실패한 객체도 대여 중으로 남아 상위 정리가 찾을 수 있다.
+`PoolManager`는 `ResourceScope`와 원본 프리팹마다 풀을 둔다. Scope가 해제되면 그 풀을 원본 리소스보다 먼저 정리한다. 반납에 실패한 객체는 대여 중으로 남아 상위 정리가 찾는다.
 
-이 페이지는 풀 수명의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점과 `ClearScope`의 상세 문서는 [구조 문서의 Pool](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#pool)이다. 씬 Scope 풀이 정리되는 시점과 Actor 쪽 반납 규칙은 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)와 [반납과 파괴는 같은 스폰 종료 경로를 지난다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#반납과-파괴는-같은-스폰-종료-경로를-지난다)에 있다.
+세부 규칙은 [구조 문서의 Pool](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#pool)과 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)에, 테스트는 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
-## 이전 구조는 풀을 이름으로 찾고 씬·리소스 수명과 연결하지 않았다
+## 이전 구조는 풀을 이름으로 찾고 수명과 연결하지 않았다
 
-- Project J의 `Pool<T>`는 대여 중인 객체와 쉬는 객체를 `List`로 관리해서 반납 확인(`Contains`)과 제거가 객체 수에 비례했다.
-- `PoolManager`는 원본 이름(`original.name`)을 키로 써서 이름이 같은 원본을 구분하지 못했다. 풀과 씬·리소스 수명이 연결되어 있지 않았다.
-- 정리를 소멸자(`~Pool`)에서 `Clear()`로도 수행했다.
-- 반납할 때 대여 목록에서 먼저 뺀 뒤 `OnReturn`을 호출했다. 콜백이 실패하면 객체가 어느 목록에도 없어서 `Clear`, `Dispose`, 씬 종료가 찾지 못하고 GameObject가 남았다.
+- Project J의 `Pool<T>`는 `List`로 객체를 관리해 반납 확인이 객체 수에 비례했다.
+- 원본 이름(`original.name`)이 키라 이름이 같은 원본을 구분하지 못했고, 풀이 씬·리소스 수명과 무관했다.
+- 대여 목록에서 먼저 뺀 뒤 `OnReturn`을 호출해, 콜백이 실패하면 객체가 어느 목록에도 없었다.
 
-## 풀은 Scope와 원본 프리팹마다 하나이고 Scope 해제가 풀 수명을 끝낸다
+## 풀은 Scope와 원본 프리팹마다 하나다
 
 | 구성 요소 | 책임 |
 | --- | --- |
-| `PoolManager` | 대여와 반납의 공개 진입점이다. Scope마다 `ScopePools`(원본 프리팹별 풀, Scope 토큰의 해제 등록, 닫힘 표시)를 관리한다 |
-| `GameObjectPool` | `Pool<PooledObject>`를 감싼다. 생성자가 비활성 Root를 만들고 그 아래에 인스턴스를 만들며, 파괴된 객체는 `isValid`로 걸러 낸다 |
-| `PooledObject` | 인스턴스에 붙어 소유 풀을 기억하고 자식의 `IPoolable` 콜백을 모아 호출한다. 직접 파괴되면 소유 풀에서 빠진다 |
-| `Pool<T>` | `GameObjectPool`이 쓰는 일반 객체 풀이다. 쉬는 객체는 `Stack`, 대여 중인 객체는 참조 동등 `HashSet`으로 관리하고 콜백 안의 같은 풀 변경을 막는다 |
-| `IPoolable` | 대여와 반납 때 호출되는 `OnGet`, `OnReturn` 콜백이다. `ComBaseActor`가 구현한다 |
+| `PoolManager` | 공개 진입점. Scope마다 원본별 풀을 둔다 |
+| `GameObjectPool` | 원본 하나의 인스턴스를 비활성 Root 아래에 만든다 |
+| `PooledObject` | 소유 풀을 기억하고 자식의 `IPoolable` 콜백을 호출한다 |
+| `Pool<T>` | 쉬는 객체와 대여 중인 객체 목록을 관리한다 |
+| `IPoolable` | `OnGet`, `OnReturn` 콜백. `ComBaseActor`가 구현한다 |
 
-같은 원본도 Scope가 다르면 풀이 따로 생겨 인스턴스를 공유하지 않는다. 경로로 대여한 원본은 대여한 Scope 소유로 로드되므로, 같은 경로를 쓰는 다른 Scope가 남아 있으면 원본 리소스는 해제되지 않는다.
+## 대여는 Scope를 확인한 뒤 활성화하고, 반납은 콜백 성공 뒤 목록을 옮긴다
 
-## 대여는 Scope와 풀을 확인한 뒤 활성화하고, Scope 정리는 닫은 뒤 풀을 해제한다
+왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
-아래 그림은 경로로 대여하는 `Global.Pool.Get`부터 `Global.Pool.Return`까지를 `PoolManager`, `GameObjectPool`, `PooledObject` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
+![대여와 반납 흐름](images/pool-system-1.svg)
 
-![대여는 Scope와 풀을 확인한 뒤 활성화하고, Scope 정리는 닫은 뒤 풀을 해제한다](images/pool-system-1.svg)
-
-그림에 담지 않은 조건은 다음과 같다.
-
-- `scope`가 null이면 현재 씬 Scope를 쓰고, 해제됐거나 `ResourceManager`가 관리하지 않는 Scope는 거부한다.
-- 원본으로 대여하는 `Get`과 `CreatePool`은 로드를 건너뛴다. 풀을 찾기 전에 `GetOrCreatePoolInternal`이 수명 토큰과 Ready, Scope를 다시 확인하므로 로드를 기다리는 사이 닫히거나 해제된 Scope도 거부된다.
-- Scope의 첫 풀을 만들 때 Scope 토큰에 해제 콜백을 등록한다.
-
-Scope 정리는 다음 순서로 진행한다.
-
-1. `ResourceScope.Dispose`는 토큰을 먼저 취소한다. 등록한 해제 콜백이 그 Scope의 풀을 해제해 대여 중인 객체는 `OnReturn` 뒤에, 쉬는 객체는 바로 파괴를 요청한다. 그다음 `ResourceManager`가 원본 리소스의 소유를 뗀다.
-2. `SceneManager`는 씬 정지 직후 `ClearScope(scope)`를 호출한다. `ClearScope`는 Scope를 닫은 뒤 그 Scope의 풀을 해제하고, 닫힘 표시는 Scope가 실제로 해제될 때 지운다. 이미 해제된 Scope면 닫지 않고 남은 풀만 정리한다.
-3. 종료 정리(`OnShutdown`)는 `Clear()`로 앱 Scope를 포함한 모든 풀을 해제한다.
+- `ResourceScope.Dispose`는 토큰을 먼저 취소해, 풀이 인스턴스를 파괴한 뒤에 원본 소유를 뗀다.
 
 ## 호출자는 수명에 맞는 Scope로 대여하고 Global.Pool로 반납한다
 
-- 대여는 `Global.Pool.Get`(원본 또는 경로)과 `GetAsync`로 한다. `scope`는 생략할 수 없는 인자이고, null을 넘기면 현재 씬 Scope에 묶인다. 씬이 바뀌어도 남아야 하는 객체는 `Global.Resource.AppScope`를 넘기고 소유자가 직접 반납한다.
-- 반납은 `Global.Pool.Return(obj)`로 한다. 풀 객체가 아니거나 소유 풀이 이미 정리된 객체면 아무것도 하지 않고 `false`다. 이미 반납한 객체를 다시 반납하면 `InvalidOperationException`을 던진다.
-- 반납은 `IPoolable.OnReturn`을 호출한다. 콜백이 예외를 던지면 그 예외가 호출자에게 그대로 전파되고 객체는 대여 중으로 남는다. Actor는 호출 중 반납을 거부하므로 반납은 호출이 끝난 뒤에 한다.
-- 풀 객체를 없앨 때는 `Global.Pool.Destroy(obj)`를 쓴다. 대여 중이면 `OnReturn`을 호출한 뒤 파괴하고, 풀 객체가 아니면 그대로 파괴한다. `Object.Destroy`로 직접 파괴한 객체는 `PooledObject.OnDestroy`가 풀에서 빼므로 대여 수와 용량에 남지 않는다.
-- 풀 콜백 안에서 같은 풀(같은 Scope, 같은 원본)을 `Get`, `Return`, `Destroy`하면 `InvalidOperationException`이다. 다른 풀은 바꿀 수 있다.
-- `ClearScope`가 닫은 Scope로는 그 Scope가 해제될 때까지 새 대여를 거부한다. 수명 토큰이 취소된 뒤에도 반납은 받지만 새 대여는 거부한다.
-
-반납을 거부하는 Actor 상태, 콜백 재진입의 범위, 종료 순서는 [Actor 생명주기 문서의 호출 중 반납은 거부한다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#호출-중-반납은-거부한다)와 [풀 콜백 안에서 같은 풀을 바꾸지 않는다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#풀-콜백-안에서-같은-풀을-바꾸지-않는다)를 따른다.
+- 씬을 넘어 남을 객체는 `Global.Pool.Get`·`GetAsync`에 `AppScope`를 넘기고, null을 넘기면 현재 씬 Scope에 묶인다.
+- `Return`은 풀 객체가 아니거나 소유 풀이 정리됐으면 `false`이고, 이미 반납한 객체면 예외를 던진다.
+- 반납 콜백의 예외는 호출자에게 그대로 전파되며, Actor는 호출이 끝난 뒤에 반납한다.
+- 풀 객체는 `Global.Pool.Destroy`로 없앤다.
 
 ## 실패를 되돌리지 않고 상태를 바꾸는 순서로 부분 상태를 막는다
 
-- **개별 대여와 반납에는 catch를 두지 않는다.** 콜백이 성공한 뒤에 목록을 바꾸므로, 실패한 객체도 대여 목록에 남아 `Clear`, `Dispose`, 씬 종료가 찾는다. 롤백이나 오류 집계는 버렸고, 일괄 정리(`ReturnAll`, `Clear`, `Dispose`)만 모든 항목을 처리한 뒤 오류를 모아 던진다.
-- **풀 키는 이름이 아닌 Scope와 원본 참조다.** 이름이 같은 원본을 구분하고, Scope 하나를 해제해도 다른 Scope의 인스턴스는 남는다. 이름으로 원본을 찾는 `GetOriginal`은 이름이 같은 원본이 둘 이상이면 예외를 던진다.
-- **`scope`를 필수 인자로 받는다.** 이전에는 `ResourceManager`가 null을 씬 Scope로, `PoolManager`가 null을 전용 앱 Scope로 해석해서 같은 시그니처가 다른 수명을 뜻했다. 지금은 두 매니저 모두 null을 현재 씬 Scope로 해석하고, 앱 수명은 `AppScope`로 명시한다.
-- **Scope 하나의 풀 상태를 `ScopePools`에 모은다.** 풀 목록, 해제 등록, 닫힘 표시를 따로 두지 않아 Scope 하나의 상태를 한 곳에서 읽는다.
-- **`ClearScope`는 풀을 해제하기 전에 Scope를 닫는다.** 씬 Scope는 언로드 뒤에 해제되므로, 닫지 않으면 정리 중 `OnRelease` 같은 콜백이나 언로드 전 호출이 같은 Scope로 새 풀을 만든다.
-- **활성화는 `Pool<T>.Get`이 끝난 뒤에 한다.** `Awake`, `OnEnable`은 같은 풀 변경 제약 밖에서 실행된다. 대신 활성화 중 그 객체가 반납·파괴되면 `Get`이 예외를 던진다.
-- **연쇄 반납은 지원하지 않는다.** 콜백 안에서 같은 풀을 바꾸지 못하게 하는 가드는 원래 있던 안전장치라서 유지했다. 필요해지면 지연 반납을 따로 설계한다.
+- **개별 대여와 반납에는 catch를 두지 않는다.** 콜백 성공 뒤에 목록을 바꾸면 실패한 객체를 `Clear`나 씬 종료가 찾기 때문이다.
+- **풀 키는 Scope와 원본 참조다.** 같은 이름의 원본을 구분하고 Scope별로 정리하기 위해서다.
+- **`scope`를 필수 인자로 받는다.** null의 뜻이 매니저마다 달랐던 문제를 없앴다.
+- **`ClearScope`는 풀 해제 전에 Scope를 닫는다.** 씬 Scope는 언로드 뒤에 해제되므로, 그 사이 새 풀이 생기지 않게 한다.
+- **연쇄 반납은 지원하지 않는다.** 같은 풀 변경을 막는 가드는 원래 있던 안전장치라서 유지했다.
 
-## PoolTests가 반납 실패 추적, Scope 격리, 닫힌 Scope 거부를 검사한다
+## 반납은 콜백이 성공한 뒤에만 목록을 옮긴다
 
-이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
-
-## 반납 순서, 풀 생성, Scope 정리는 각각 한 함수에 있다
-
-`Pool<T>.ReturnInternal()`은 `OnReturn`이 성공한 뒤에만 객체를 쉬는 목록으로 옮긴다.
+`Pool<T>.ReturnInternal()`이 그 순서를 지킨다.
 
 ```csharp
 private void ReturnInternal(T item)
@@ -84,79 +61,5 @@ private void ReturnInternal(T item)
     (item as IPoolable)?.OnReturn();
     activeObjects.Remove(item);
     inactiveObjects.Push(item);
-}
-```
-
-`PooledObject.OnReturn()`은 자식 콜백을 모두 호출한 뒤에만 `GameObjectPool.FinishReturn`으로 비활성화한다.
-
-```csharp
-// 콜백이 반납을 거부하거나 실패하면 객체는 대여 중으로 남으므로 모든 콜백이 끝난 뒤에만 비활성화한다.
-public void OnReturn()
-{
-    foreach (var callback in callbacks)
-    {
-        if (callback is UnityEngine.Object component && component == null)
-            continue;
-
-        callback.OnReturn();
-    }
-
-    Owner?.FinishReturn(this);
-}
-```
-
-`PoolManager.GetOrCreatePoolInternal()`은 Scope를 확인한 뒤 `(Scope, 원본)`의 풀을 찾거나 만들고, `AddScopeInternal()`이 Scope의 첫 풀을 만들 때 해제 콜백을 등록한다.
-
-```csharp
-private GameObjectPool GetOrCreatePoolInternal(GameObject original, int count, ResourceScope scope)
-{
-    ThrowIfWorkUnavailableInternal();
-
-    if (original == null)
-        throw new ArgumentNullException(nameof(original));
-
-    // 해제되었거나 ResourceManager가 관리하지 않는 Scope로는 대여를 시작하지 않는다.
-    scope = Global.Resource.ResolveScope(scope);
-    ThrowIfScopeClosedInternal(scope);
-
-    scopes.TryGetValue(scope, out var entry);
-    if (entry != null && entry.Pools.TryGetValue(original, out var pool))
-        return pool;
-
-    pool = new GameObjectPool(original, count, RootObject);
-    if (entry == null)
-        entry = AddScopeInternal(scope);
-
-    entry.Pools.Add(original, pool);
-    return pool;
-}
-
-private ScopePools AddScopeInternal(ResourceScope scope)
-{
-    var entry = new ScopePools();
-    scopes.Add(scope, entry);
-    entry.Registration = scope.Token.Register(() => ReleaseScopeInternal(scope));
-    return entry;
-}
-```
-
-`PoolManager.ClearScope()`는 풀을 해제하기 전에 Scope를 닫는다.
-
-```csharp
-public void ClearScope(ResourceScope scope)
-{
-    // 해제된 Scope는 ResolveScope가 거부하므로 닫지 않고 남은 풀만 정리한다.
-    if (scope.Token.IsCancellationRequested)
-    {
-        ReleaseScopeInternal(scope);
-        return;
-    }
-
-    // 정리 중 콜백의 대여도 거부되도록 풀 해제보다 먼저 닫는다. 닫힌 항목은 Scope가 해제될 때 함께 지워진다.
-    if (!scopes.TryGetValue(scope, out var entry))
-        entry = AddScopeInternal(scope);
-
-    entry.IsClosed = true;
-    ErrorCollector.ThrowIfAny(DisposePoolsInternal(entry));
 }
 ```
