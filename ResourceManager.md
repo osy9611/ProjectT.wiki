@@ -1,58 +1,85 @@
 # ResourceManager
 
-<aside>
+`ResourceManager`는 Addressables 에셋을 `ResourceScope` 단위로 소유한다. 같은 주소는 한 번만 로드하고, 그 리소스를 소유한 Scope가 모두 해제되면 핸들을 해제한다. 같은 리소스를 기다리는 호출자는 로드 하나를 공유하고, 로드가 실패하면 모두 최초 예외를 원래 스택 그대로 받는다.
 
-Project J의 Resource 로드 방식을 개선한 내용을 정리했다. 코루틴 로드를 UniTask로 바꿨고, `dontDestroy` 플래그 대신 `ResourceScope` 단위로 리소스 수명을 관리하도록 다시 구성했다.
+이 페이지는 리소스 수명의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 리소스 상태, `PatchManager`의 초기화 세부의 정본은 [구조 문서의 Patch와 Resource](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#patch와-resource)다. 씬 Scope 풀이 정리되는 시점은 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)에 있다.
 
-</aside>
+## 이전 구조는 실패를 알리지 못하고 수명을 플래그 하나로 정했다
 
-### 개요
+- Project J는 비동기 로드에 코루틴을 썼고, 로드 함수는 실패하면 `default`를 반환해서 호출자가 실패를 알 수 없었다.
+- 수명 관리는 `Dictionary<string, IResource>`와 `DontDestroy` 플래그뿐이었다. 해제 API는 `ReleaseAll(isAll)` 같은 분기형이었고, 씬 전환 때 플래그가 없는 리소스를 전부 해제했다.
+- 같은 경로를 동시에 요청하면 호출마다 핸들을 따로 만들었다.
 
-- 리소스는 `ResourceKey(ResourceSource, path)`로 한 번만 로드하고, 이를 소유한 `ResourceScope` 집합(`Owners`)으로 참조를 센다.
-- 소유 Scope가 0개가 되면 핸들을 Release한다. Scope를 지정하지 않으면 씬 Scope, `dontDestroy`면 앱 Scope에 묶인다.
-- 같은 리소스의 비동기 로드는 하나의 `WhenReady`를 공유한다. 실패는 원래 스택 그대로 모든 대기자에게 전달한다.
-- Firebase 원격 카탈로그와 다운로드는 `PatchManager`로 분리했다.
+## 리소스는 주소마다 하나이고 소유 Scope 집합으로 수명을 정한다
 
-### 기존 문제
-
-- Project J는 비동기 리소스 로드에 코루틴을 사용했다. 코루틴은 메인 스레드에서 실행되므로 많은 작업을 동시에 처리하면 렉이 생기는 경우가 있었다.
-- Project J의 로드 함수는 실패하면 `default`를 반환해서 호출자가 실패를 알 수 없었다.
-- 수명 관리는 `Dictionary<string, IResource>`와 `DontDestroy` 플래그뿐이었다.
-  - 해제 API가 `ReleaseAll(isAll)` 같은 분기형이었다. 씬 전환 때 `DontDestroy`가 아닌 리소스를 전부 해제했다.
-  - 경로만 키로 써서 Addressables와 Resources를 구분하지 못했다.
-  - 같은 경로를 동시에 요청하면 호출마다 핸들을 따로 만들었다.
-
-### 현재 구조
-
-| 구성 요소 | 역할 |
+| 구성 요소 | 책임 |
 | --- | --- |
-| `ResourceManager` | 로드·조회 진입점. `datas`(키 → 리소스), 활성 `scopes`, 씬 Scope·앱 Scope, Addressables 씬 핸들을 관리한다 |
-| `ResourceScope` | `IDisposable` 수명 단위. 내부 CTS의 토큰으로 진행 중인 로드를 취소한다 |
-| `IResource` | 로드 핸들, 결과, 실패, `Owners`, 공유 `WhenReady`를 가진다. `Resource<T>`, `SpriteAtlasResource`가 구현한다 |
-| `ResourceSource` | `Addressables` / `Resources` |
-| `PatchManager` | Firebase Addressables 초기화, 다운로드 크기 조회와 다운로드. Resource보다 먼저 초기화된다 |
+| `ResourceManager` | 로드와 조회의 공개 진입점이다. 주소별 리소스(`resources`), 활성 Scope 목록, 씬 Scope와 앱 Scope, Addressables 씬 핸들을 관리한다 |
+| `ResourceScope` | `IDisposable` 수명 단위다. 해제되면 내부 토큰을 취소해 그 Scope로 진행 중인 대기를 끝낸다 |
+| `ResourceBase` | 로드 핸들, 결과, 상태, 소유 Scope 집합(`Owners`), 공유 대기(`WhenReady`)를 가진다 |
+| `Resource<T>` | `ResourceBase`를 상속해 `Addressables.LoadAssetAsync<T>`로 로드하고 `Asset`으로 결과를 준다 |
+| `SpriteAtlasResource` | `Resource<SpriteAtlas>`를 상속한다. 이름별 스프라이트를 캐시하고, 리소스가 해제될 때 캐시한 스프라이트를 파괴한다 |
+| `PatchManager` | Addressables 예외 핸들러 설정, Firebase 원격 카탈로그 준비, 다운로드 크기 조회와 다운로드를 맡는다. `ResourceManager`보다 먼저 초기화된다 |
 
-주요 API: `LoadAndGet/LoadAndGetAsync`, `LoadResource/LoadResourceAsync`, `PreloadAsync`, `GetSprite/GetSpriteAsync`, `CreateScope`, `ReleaseAll`, `LoadSceneAsync/UnLoadSceneAsync`.
+키는 Addressables 주소 문자열 하나다. 앱 Scope와 첫 씬 Scope는 `ResourceManager` 초기화에서 만든다. 씬 Scope는 `SceneManager`가 씬 전환마다 교체한다.
 
-### 핵심 계약·흐름
+## 로드는 Scope를 고른 뒤 리소스를 공유하고, Scope 해제는 취소 뒤 소유를 뗀다
 
-| 항목 | 계약 |
+1. 로드 함수는 `scope`를 받는다. 생략하면 현재 씬 Scope를 쓰고, 이 매니저가 관리하지 않거나 이미 해제된 Scope면 `InvalidOperationException`을 던진다.
+2. 주소에 리소스가 없으면 새로 만들어 로드를 시작한다. 있으면 그 리소스를 쓴다. 어느 쪽이든 요청한 Scope를 `Owners`에 더한다.
+3. 비동기 로드는 리소스의 `WhenReady`를 Scope 토큰으로, 호출자 토큰이 있으면 둘을 연결한 토큰으로 기다린다. 동기 로드는 핸들 완료를 기다리며, 진행 중인 비동기 로드가 있으면 그 로드에 합류한다.
+4. 로드가 실패하면 리소스는 즉시 목록에서 빠지고 핸들을 해제한 뒤 대기자를 깨운다. 대기자는 결과를 읽을 때 최초 예외를 받는다.
+5. `ResourceScope.Dispose`는 토큰을 먼저 취소하고, 매니저가 모든 리소스의 `Owners`에서 그 Scope를 뗀다. 소유 Scope가 0개가 된 리소스만 목록에서 빼고 핸들을 해제한다.
+6. Single 씬 전환은 새 씬의 Scope를 `SetSceneScope`로 씬 Scope로 지정한 뒤 이전 씬들의 Scope를 해제하고 `UnloadUnusedAssetsAsync`를 기다린다. Additive 씬도 자기 Scope를 가지며 언로드할 때 해제된다.
+7. 종료 정리(`OnShutdown`)는 로드한 Addressables 씬을 언로드하고 남은 Scope를 모두 해제한다. 앱 종료(`ApplicationExit`)에서는 씬 언로드를 건너뛴다.
+
+## 호출자는 수명에 맞는 Scope를 넘기고 실패를 예외로 받는다
+
+- `scope`를 생략한 로드는 현재 씬 Scope에 묶여 씬 전환 때 해제된다. 앱 수명이 필요하면 `Global.Resource.AppScope`를, 따로 정리할 묶음이 필요하면 `CreateScope()`로 만든 Scope를 넘기고 직접 `Dispose`한다.
+- 같은 주소를 다른 Scope에서 요청하면 같은 리소스를 함께 소유한다. 한 Scope를 해제해도 다른 Scope가 소유한 리소스는 남는다.
+- 같은 주소를 다른 리소스 타입으로 이미 관리 중이면 `InvalidOperationException`을 던진다.
+- 호출자 토큰을 취소하면 그 대기만 끝난다. Scope가 해제되면 그 Scope로 기다리던 호출자는 모두 취소된다.
+- 실패한 로드는 동기·비동기 함수 모두 최초 예외를 다시 던지고, 다음 요청은 새로 로드한다. 해제된 리소스의 결과를 읽으면 `ObjectDisposedException`을 던진다.
+- 수명 토큰이 취소된 뒤에는 Scope 생성과 새 로드를 시작하지 않는다.
+- 씬 로드·언로드와 씬 Scope 교체는 internal이고 `SceneManager`만 호출한다.
+
+리소스 상태 다섯 가지와 결과를 읽을 때의 동작, 씬 언로드 공유와 `PatchManager`의 원격 카탈로그 처리는 [구조 문서의 Patch와 Resource](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#patch와-resource)를 따른다.
+
+## 남길 리소스를 고르지 않고 소유자가 사라진 리소스만 해제한다
+
+- **씬 전환마다 남길 것을 플래그로 고르지 않는다.** 소유 Scope가 모두 사라진 리소스만 해제하므로 씬과 앱이 같은 리소스를 함께 써도 한쪽 해제가 다른 쪽에 영향을 주지 않는다. `ReleaseAll(isAll)`처럼 분기 인자로 해제 범위를 고르는 API는 버렸다.
+- **Scope 해제는 취소를 먼저 알린다.** 진행 중인 대기와 Scope 토큰에 등록한 풀 같은 구독자가 먼저 정리한 뒤 리소스 핸들을 해제한다.
+- **실패는 반환값이 아닌 예외로 알린다.** `default`를 반환하면 호출자가 실패를 놓친다. 공유 로드의 실패는 여러 호출자에게 전달되므로 `ExceptionDispatchInfo`로 최초 실패 지점의 스택을 보존한다.
+- **원격 번들 부팅을 `PatchManager`로 분리했다.** 원격 카탈로그와 다운로드는 Firebase SDK에 의존하므로 에셋 소유권과 변경 이유가 다르다. Firebase Storage는 배포용으로 붙인 것이고 배포 저장소는 S3로 바뀔 수 있다. `PatchManager`가 먼저 초기화되어 첫 로드가 준비된 카탈로그를 쓴다.
+- **씬 Scope 교체를 공개하지 않는다.** 씬 Scope 풀 정리와 언로드 순서를 `SceneManager`가 맞춰야 하므로 교체는 internal `SetSceneScope`로만 한다.
+- **Resources 폴더 로드를 지웠다.** 프로덕션 호출이 없어서 출처 인자와 출처별 키를 함께 정리했고, 키는 Addressables 주소 하나가 되었다.
+
+## ResourceTests가 공유 로드, Scope 소유, 실패 전달을 검사한다
+
+콘솔 테스트 `LifecycleTests`의 `ResourceTests`는 제품의 `ResourceManager`, `Resource`, `ResourceBase`, `ResourceScope`, `SpriteAtlasResource`를 그대로 컴파일하고, Addressables와 Unity 씬 로드만 스텁으로 바꿔 실행한다. 주요 시나리오는 다음과 같다.
+
+| 시나리오 | 확인하는 것 |
 | --- | --- |
-| Scope 선택 | `scope`를 지정하면 그 Scope, 없으면 `dontDestroy ? appScope : sceneScope`. 둘을 함께 지정하면 `ArgumentException`. 이 매니저가 관리하지 않거나 이미 해제된 Scope는 거부한다 |
-| 소유 | 같은 키를 다른 Scope에서 요청하면 같은 리소스에 Owner만 추가한다. 이미 다른 리소스 타입으로 관리 중이면 예외 |
-| Scope 수명 | `Dispose` → 토큰 Cancel → 이 Scope를 Owner에서 제거하고 Owner가 0개가 된 리소스만 Release → CTS Dispose. 두 번째 Dispose는 무시한다 |
-| 비동기 대기 | `WhenReady`를 Scope 토큰(호출자 토큰이 있으면 연결 토큰)으로 기다린다. Scope가 해제되면 대기자는 취소된다 |
-| 실패 | 실패한 리소스는 즉시 `datas`에서 빠지고 핸들을 반환한다. `GetResult`가 최초 예외를 `ExceptionDispatchInfo`로 다시 던진다. 다음 요청은 새로 로드한다 |
-| 종료 | 종료 토큰이 취소되면 Scope 생성과 새 로드를 시작하지 않는다. `OnShutdown`은 로드한 씬 핸들을 정리하고 남은 Scope를 모두 Dispose한다 |
-| 씬 전환 | 씬 Scope 교체는 `SceneManager`가 언로드 순서에 맞춰 `SetSceneScope`로 직접 한다. 그 외의 일괄 반환은 `ReleaseAll()`(새 씬 Scope 생성 후 이전 Scope Dispose)을 쓴다 |
-| 미사용 에셋 | `UnloadUnusedAssetsAsync`는 진행 중인 `Resources.LoadAsync`가 끝난 뒤 `Resources.UnloadUnusedAssets`를 실행한다 |
+| `resources: concurrent requests share one pending handle` | 동시 요청이 핸들 하나를 공유한다 |
+| `resources: synchronous request joins pending async load` | 동기 요청이 진행 중인 비동기 로드에 합류한다 |
+| `resources: individual cancellation only cancels the waiter` | 호출자 토큰 취소는 그 대기만 끝낸다 |
+| `resources: scene reset cancels its waiter while app request survives` | 씬 Scope 교체는 씬 대기만 취소하고 앱 Scope 요청은 유지한다 |
+| `resources: explicit scopes retain independently and dispose idempotently` | 명시 Scope가 따로 소유하고 두 번째 `Dispose`는 무시된다 |
+| `resources: a resource released with its last scope stays done and rejects reads as disposed` | 마지막 Scope와 함께 해제된 리소스는 읽기를 `ObjectDisposedException`으로 거부한다 |
+| `resources: failed shared load releases once and permits retry` | 공유 로드 실패 시 핸들을 한 번 해제하고 재시도를 허용한다 |
+| `resources: completed failures throw consistently in sync and async APIs` | 완료된 실패를 동기·비동기 함수가 같은 예외로 던진다 |
+| `resources: foreign/disposed scopes, empty keys and incompatible types are rejected` | 다른 매니저의 Scope, 해제된 Scope, 빈 주소, 다른 타입을 거부한다 |
+| `resources: shutdown cancels pending scopes and forbids subsequent loads` | 종료가 진행 중인 대기를 취소하고 이후 로드를 거부한다 |
+| `sprites: app ownership survives scene reset while scene sprite is destroyed` | 씬 Scope 교체 뒤 앱 Scope 스프라이트는 남고 씬 스프라이트는 파괴된다 |
+| `scenes: application exit skips unloading loaded scenes while normal shutdown unloads them` | 앱 종료에서는 씬 언로드를 건너뛰고 일반 종료에서는 언로드한다 |
 
-### 주요 코드
+Scope와 다른 매니저의 연동은 `PoolTests`의 `pool: scope cleanup requests destruction before resource release`와 `SceneTests`의 `scenes: single transition returns scene pool objects at stop before unload and scope disposal`이 확인한다. 원격 번들 경로는 `RefactoringTests`의 `Downloader`와 `FirebaseCache`가 다룬다. Unity에서는 `ProjectTSamplePlayModeTests.P0FeatureSample`의 `scene` 검사 그룹이 실제 씬 전환에서 앱 Scope Actor가 남고 씬 Scope Actor가 해제되는지 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
-Scope 해제. 취소를 먼저 알려서 진행 중인 대기와 풀 같은 구독자가 정리하게 한 뒤 리소스를 반환한다.
+## Scope 해제, 소유 해제, 실패 전달은 각각 한 함수에 있다
+
+`ResourceScope.Dispose()`는 토큰을 먼저 취소한 뒤 매니저의 소유 해제를 호출한다.
 
 ```csharp
-// Client/Assets/Script/Addressable/ResourceScope.cs
 public void Dispose()
 {
     if (isDisposed)
@@ -66,88 +93,45 @@ public void Dispose()
     }
     finally
     {
-        try
-        {
-            onRelease(this);
-        }
-        finally
-        {
-            lifetime.Dispose();
-        }
+        onRelease(this);
+        lifetime.Dispose();
     }
 }
 ```
 
-Scope 선택과 참조 카운트 해제.
+`onRelease`가 가리키는 `ResourceManager.ReleaseScope()`는 소유 Scope가 0개가 된 리소스만 해제한다.
 
 ```csharp
-// Client/Assets/Script/Managers/ResourceManager.cs
-internal ResourceScope ResolveScope(bool dontDestroy, ResourceScope scope)
-{
-    LifetimeToken.ThrowIfCancellationRequested();
-
-    if (scope != null && dontDestroy)
-        throw new ArgumentException("Choose either an explicit scope or dontDestroy.");
-
-    scope = scope ?? (dontDestroy ? appScope : sceneScope);
-
-    if (scope == null || !scopes.Contains(scope))
-        throw new InvalidOperationException("Resource scope is not active in this manager.");
-
-    scope.Token.ThrowIfCancellationRequested();
-
-    return scope;
-}
-// ...
 private void ReleaseScope(ResourceScope scope)
 {
-    // ...
-    foreach (var pair in new List<KeyValuePair<ResourceKey, IResource>>(datas))
+    if (!scopes.Remove(scope))
+        return;
+
+    List<Exception> errors = null;
+
+    foreach (var pair in new List<KeyValuePair<string, ResourceBase>>(resources))
     {
         if (!pair.Value.Owners.Remove(scope) || pair.Value.Owners.Count > 0)
             continue;
 
-        datas.Remove(pair.Key);
+        resources.Remove(pair.Key);
         ErrorCollector.Run(ref errors, pair.Value, resource => resource.Dispose());
     }
-    // ...
+
+    ErrorCollector.ThrowIfAny(errors);
 }
 ```
 
-공유 로드의 실패 전달.
+`ResourceBase.ThrowIfFailed()`는 결과를 읽는 모든 호출자에게 최초 예외를 원래 스택 그대로 다시 던진다.
 
 ```csharp
-// Client/Assets/Script/Addressable/IResource.cs
-public T GetResult<T>()
+internal void ThrowIfFailed()
 {
     // 공유 리소스의 실패는 여러 호출자에게 전달되므로 최초 실패 지점의 스택을 보존한다.
-    if (error != null)
+    if (state == State.Failed)
         ExceptionDispatchInfo.Capture(error).Throw();
 
-    if (isReleased)
+    if (state == State.Released || state == State.ReleasedBeforeReady)
         throw new ObjectDisposedException(Path);
-
-    return (T)resourceData;
 }
 ```
-
-### 리팩토링 기록
-
-- [`1006153e`](https://github.com/osy9611/ProjectT/commit/1006153e9c17a6527b1c6491e3defb255bb7e6aa): `ResourceScope`를 추가하고 `dontDestroy` 플래그 기반 수명을 Scope 소유 방식으로 바꿨다. 키를 (Source, path)로 나누고 같은 리소스의 대기를 `WhenReady`로 공유했다.
-- [`f3f27ff1`](https://github.com/osy9611/ProjectT/commit/f3f27ff1275e3fb4f9864d67695eecf6137b856c): `ResourceEntry`를 `IResource` 계층(`Resource<T>`, `SpriteAtlasResource`)으로 재구성하고, 키를 `ResourceKey` 구조체로 바꿨다. Firebase 부팅과 다운로드를 `PatchManager`로 분리했다.
-- 결정과 이유
-  - **Scope 참조 카운트**: 씬 전환마다 "남길 것"을 플래그로 고르는 대신, 소유자가 사라진 리소스만 해제한다. 씬과 앱이 같은 리소스를 함께 써도 한쪽 해제가 다른 쪽에 영향을 주지 않는다.
-  - **PatchManager 분리**: 원격 번들 부팅과 패치는 Firebase SDK에 의존하므로 에셋 소유권과 변경 이유가 다르다. Resource보다 먼저 초기화해서 첫 로드가 준비된 카탈로그를 쓰게 했다.
-  - **실패를 반환값이 아닌 예외로**: `default` 반환은 호출자가 실패를 놓친다. 공유 실패는 원래 스택을 보존해 다시 던진다.
-- 기각한 대안: `ReleaseAll(isAll)`처럼 분기 인자로 해제 범위를 고르는 API는 제거했다.
-
-### 검증
-
-- `Tools/LifecycleTests`의 리소스 시나리오: 동시 요청의 핸들 공유, 개별 대기자 취소, 실패 후 1회 해제와 재시도, 명시 Scope의 독립 소유와 중복 Dispose, 씬 리셋 중 앱 요청 유지, 종료 후 로드 거부, Addressables·Resources 키 분리, 아틀라스 스프라이트 소유. 최종 기록값은 LifecycleTests 전체 246 통과다.
-- 실제 Addressables 빌드와 원격 다운로드는 미검증이다.
-
-### 남은 과제
-
-- Firebase URL 준비 동시 요청 결함 (원격 패치 운영 시 우선 수정)
-- `IResource.cs`의 catch 규칙 미적용 부분 정리
-- `ReleaseScope` 전체 복사 비용 측정 후 결정
