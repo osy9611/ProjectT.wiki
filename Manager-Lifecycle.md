@@ -37,12 +37,75 @@ stateDiagram-v2
 
 ## 초기화는 Awake에서 등록 순서로, 종료는 토큰 취소 뒤 역순으로 진행한다
 
-1. 첫 `Global`의 `Awake`가 `Init`을 호출한다. 첫 씬 로드 뒤 `AfterSceneLoad`에서 활성 `Global`마다 `Init`을 다시 호출하며, 이미 등록된 인스턴스는 바로 돌아오고 두 번째 `Global`은 컴포넌트를 파괴한다.
-2. `Init`은 `ErrorReporter`에 파일 sink를 지정하고 `DontDestroyOnLoad`를 호출한 뒤 `ManagerHost`를 만들고 `RegisterManagers`를 동기로 실행한다.
-3. `InitializeAsync().Forget(LogException)`이 매니저를 등록 순서대로 초기화한다. 맨 앞의 `InputManager`는 동기로 초기화되므로 `Global.Awake` 안에서 Ready가 된다.
-4. 모든 매니저가 Ready가 되면 호스트가 Ready가 되고 준비 대기자가 깨어난다. `Global`은 그동안 받은 일시정지 상태를 호스트에 전달한다.
-5. `OnApplicationQuit`은 `Shutdown(ShutdownReason.ApplicationExit)`, `OnDestroy`는 `Shutdown()`을 호출한다.
-6. `ManagerHost`는 `Stopping`이 되어 공유 수명 토큰을 취소한 뒤, 시작한 매니저를 역순으로 종료하고 `Stopped`가 된다. 호스트가 이미 `Stopping`, `Stopped`, `Failed`면 `Shutdown`은 아무것도 하지 않는다.
+아래 두 그림은 `Global`, `ManagerHost`, `ManagerBase` 코드의 호출 순서대로 그렸다. 첫 그림은 초기화, 둘째 그림은 종료다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    S1["Awake, AfterSceneLoad가 Init 호출<br/>global-instance"]
+    S2["sink 지정, DontDestroyOnLoad, ManagerHost 생성, RegisterManagers<br/>same-ref · absent-global"]
+    S3["매니저를 등록 순서로 초기화, 끝난 매니저부터 Ready<br/>partial-ready"]
+    S4["호스트 Ready, 준비 대기자 깨움, 일시정지 상태 전달<br/>ready-wait · early-waiter · waiter-cancel"]
+    F1["두 번째 Global<br/>컴포넌트 파괴, 활성 인스턴스 유지"]
+    F2["중복 등록, 초기화 시작 뒤 등록<br/>예외, 호스트는 그대로<br/>registration"]
+    F3["매니저 초기화 실패<br/>시작한 매니저 역순 정리, 호스트 Failed, 오류는 Global 초기화 경계에서 한 번 보고<br/>startup-fail · cleanup-errors<br/>dependency-order"]
+    X["초기화 전이나 도중에 종료<br/>준비 대기는 취소로 끝나고<br/>늦게 끝난 매니저도 Ready가 되지 않는다<br/>shutdown-before-init · shutdown-during-init<br/>reentrant-cancel"]
+
+    S1 --> S2 --> S3 --> S4
+    S1 -.-> F1
+    S2 -.-> F2
+    S3 -.-> F3
+    S4 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class S1,S4 edge
+    class S2,S3 step
+    class F1,F2,F3 fail
+    class X stop
+```
+
+초기화된 호스트는 다음 그림의 경로로 종료한다.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    E1["OnApplicationQuit, OnDestroy가 Global.Shutdown 호출"]
+    E2["ManagerHost.Shutdown 사유와 상태 검사"]
+    E3["호스트 Stopping, 공유 수명 토큰 취소<br/>shutdown-work"]
+    E4["시작한 매니저를 역순으로 Stopping, OnShutdown, 루트 파괴, Stopped<br/>reverse-order · root"]
+    E5["호스트 Stopped, Global.Shutdown이 모은 예외를 한 번 보고하고 sink 해제<br/>global-instance"]
+    G2["InitializationFailure 사유<br/>ArgumentException, 호스트는 그대로<br/>reserved-reason"]
+    G5["이미 Stopping, Stopped, Failed<br/>아무것도 하지 않는다<br/>reverse-order · cleanup-errors"]
+    G3["취소 콜백 예외<br/>모아 두고 매니저 정리 계속<br/>cancel-throw"]
+    G4["OnShutdown 실패<br/>루트 파괴와 다음 매니저 정리 계속, 예외 모음<br/>cleanup-fail"]
+    X["Update, Pause 순회 중 종료<br/>남은 매니저 콜백을 건너뛴다<br/>update-stop"]
+
+    E1 --> E2 --> E3 --> E4 --> E5
+    E2 -.-> G2
+    E2 -.-> G5
+    E3 -.-> G3
+    E4 -.-> G4
+    E5 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class E1,E5 edge
+    class E2,E3,E4 step
+    class G2,G5,G3,G4 fail
+    class X stop
+```
+
+그림에 담지 않은 조건은 다음과 같다.
+
+- `AfterSceneLoad`는 활성 `Global`마다 `Init`을 다시 호출한다. 이미 등록된 인스턴스는 바로 돌아온다.
+- 맨 앞의 `InputManager`는 동기로 초기화되므로 `Global.Awake` 안에서 Ready가 된다. 이 보장은 `Init`이 `RegisterManagers`를 동기로 실행한다는 전제에 기댄다.
+- `Global.Shutdown`은 등록된 `Global`에서만 진행한다. `OnApplicationQuit`은 `ShutdownReason.ApplicationExit`, `OnDestroy`는 `ShutdownReason.Normal`을 넘긴다.
+- 매니저 초기화 실패 뒤 정리는 `ShutdownReason.InitializationFailure`로 진행하고, 정리 오류는 초기화 오류 뒤에 묶여 함께 보고된다(`cleanup-errors`).
 
 ## Ready인 매니저만 조회되고 새 작업은 수명 토큰이 살아 있을 때만 시작한다
 
@@ -64,19 +127,31 @@ stateDiagram-v2
 
 ## LifecycleTests가 실제 Global과 ManagerHost로 생명주기를 검사한다
 
-콘솔 테스트 `LifecycleTests`와 `NotificationTests`는 제품의 `Global.cs`, `ManagerHost.cs`, `ManagerBase.cs`를 그대로 컴파일해 실행한다. `LifecycleTests`의 주요 시나리오는 다음과 같다.
+콘솔 테스트 `LifecycleTests`와 `NotificationTests`는 제품의 `Global.cs`, `ManagerHost.cs`, `ManagerBase.cs`를 그대로 컴파일해 실행한다. 꼬리표 표의 시나리오는 모두 `LifecycleTests`에 있고, `global-instance`만 `ErrorReporterTests`, 나머지는 `Program.cs`의 시나리오다.
 
-| 시나리오 | 확인하는 것 |
-| --- | --- |
-| `Global: initialized dependency is accessible while whole host remains pending` | 호스트 전체가 준비되기 전에도 Ready인 매니저는 조회된다 |
-| `Global: readiness waiter started before Global awakens resolves after it becomes ready` | `Global`보다 먼저 시작한 `WhenReadyAsync`도 준비 뒤 끝난다 |
-| `Global: shutdown resolves ready dependencies and rejects new work` | 종료 중 앞선 매니저는 조회되고 새 작업은 거부된다 |
-| `reverse shutdown preserves dependencies; same display names use exact types` | 역순 종료와 정확한 타입 조회 |
-| `partial startup failure rolls back failing manager and preserves error` | 초기화 실패 시 시작한 매니저를 정리하고 원래 오류를 보존한다 |
-| `cleanup failure does not skip other managers or root cleanup` | 한 매니저의 정리 실패가 나머지 정리와 루트 파괴를 막지 않는다 |
-| `shutdown during await cancels readiness and prevents late Ready` | 초기화 도중 종료하면 준비 대기가 취소되고 늦게 Ready가 되지 않는다 |
-| `canceling one readiness waiter leaves other waiters alive` | 호출자 토큰 취소는 그 대기만 끝낸다 |
-| `shutdown inside update prevents remaining manager callbacks` | `Update` 중 종료하면 남은 매니저 콜백을 건너뛴다 |
+| 꼬리표 | 시나리오 | 확인하는 것 |
+| --- | --- | --- |
+| `global-instance` | `ErrorReporter: recreated or duplicate Global does not duplicate sinks` | 중복 `Global`이 활성 인스턴스를 바꾸지 않고, 종료한 `Global`의 sink는 종료 오류까지 한 번 기록한 뒤 해제된다 |
+| `same-ref` | `registration returns the same reference and missing types stay absent` | 등록한 매니저가 그대로 조회되고 등록하지 않은 타입은 조회되지 않는다 |
+| `absent-global` | `Global: absent Global and unstarted host cannot expose registered managers` | `Global`이 없거나 초기화 전이면 매니저를 조회할 수 없다 |
+| `registration` | `duplicate registration and mutation after startup rejected` | 중복 등록과 초기화 시작 뒤 등록이 거부된다 |
+| `partial-ready` | `Global: initialized dependency is accessible while whole host remains pending` | 호스트 전체가 준비되기 전에도 Ready인 매니저는 조회되고, `Update`는 전달되지 않는다 |
+| `startup-fail` | `partial startup failure rolls back failing manager and preserves error` | 초기화 실패 시 실패한 매니저까지 정리하고 원래 오류를 보존하며, 시작하지 않은 매니저는 건드리지 않는다 |
+| `cleanup-errors` | `initialization failure delivers cleanup errors after the initialization error` | 정리 오류가 초기화 오류 뒤에 묶여 전달되고, `Failed` 뒤 `Shutdown`은 다시 정리하지 않는다 |
+| `dependency-order` | `out-of-order dependency fails and rolls back` | 뒤에 등록된 매니저에 의존한 초기화는 실패하고 정리된다 |
+| `ready-wait` | `ready waits for preparation; concurrent waiters; gated updates` | 여러 대기자와 중복 `InitializeAsync`가 준비 뒤 함께 끝나고, `Update`·`Pause`는 Ready 동안에만 전달된다 |
+| `early-waiter` | `Global: readiness waiter started before Global awakens resolves after it becomes ready` | `Global`보다 먼저 시작한 `WhenReadyAsync`도 준비 뒤 끝난다 |
+| `waiter-cancel` | `canceling one readiness waiter leaves other waiters alive` | 호출자 토큰 취소는 그 대기만 끝낸다 |
+| `shutdown-before-init` | `shutdown before initialization settles waiters without initializing` | 초기화 전 종료는 대기를 취소로 끝내고 매니저를 초기화하지 않는다 |
+| `shutdown-during-init` | `shutdown during await cancels readiness and prevents late Ready` | 초기화 도중 종료하면 준비 대기가 취소되고 늦게 Ready가 되지 않는다 |
+| `reentrant-cancel` | `synchronous cancellation callback reentrancy keeps normal shutdown` | 수명 토큰 취소 콜백이 초기화를 동기로 끝내도 초기화 실패가 아닌 정상 종료로 처리된다 |
+| `reserved-reason` | `external shutdown cannot claim initialization failure` | 외부의 `InitializationFailure` 종료 요청은 거부되고 호스트 상태는 바뀌지 않는다 |
+| `shutdown-work` | `Global: shutdown resolves ready dependencies and rejects new work` | 종료 중 앞선 매니저는 조회되고 새 작업은 취소로 거부된다 |
+| `cancel-throw` | `throwing cancellation subscriber does not stop cleanup` | 취소 콜백 예외가 매니저 정리를 막지 않는다 |
+| `reverse-order` | `reverse shutdown preserves dependencies; same display names use exact types` | 역순 종료 중 의존 매니저가 Ready로 남고, 두 번째 `Shutdown`은 아무것도 하지 않는다 |
+| `root` | `root: manager uses Global parent and shutdown preserves Global` | 매니저 루트는 `Global` 아래에 생기고 종료 때 루트만 파괴된다 |
+| `cleanup-fail` | `cleanup failure does not skip other managers or root cleanup` | 한 매니저의 정리 실패가 나머지 정리와 루트 파괴를 막지 않는다 |
+| `update-stop` | `shutdown inside update prevents remaining manager callbacks` | `Update` 중 종료하면 남은 매니저 콜백을 건너뛴다 |
 
 `NotificationTests`는 생명주기에 따른 새 작업 허용과 종료 시 구독 정리를 확인한다. Unity에서는 `ProjectTSamplePlayModeTests.P0FeatureSample`의 `setup` 검사 그룹이 실제 부팅을 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
