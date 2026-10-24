@@ -23,3 +23,7 @@
 **도구**
 - [TableGenerator](https://github.com/osy9611/ProjectT/wiki/TableGenerator)
 - [Build System](https://github.com/osy9611/ProjectT/wiki/Build-System)
+
+**저장소 문서**
+- [테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md)
+- [남은 과제](https://github.com/osy9611/ProjectT/blob/main/Docs/open-issues.md)

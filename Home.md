@@ -33,6 +33,13 @@ ProjectT는 여러 게임 프로젝트에서 함께 쓰는 공통 기능을 모�
 | [ TableGenerator](https://github.com/osy9611/ProjectT/wiki/TableGenerator) | 테이블 데이터 자동화 과정 개선 및 다국어 자원 추가 |
 | [ BuildSystem](https://github.com/osy9611/ProjectT/wiki/Build-System) | Firebase를 이용한 Addressable Build 및 빌드 시스템 세분화 |
 
+### 저장소 문서
+
+| 문서 | 설명 |
+|------|------|
+| [테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md) | 콘솔 테스트와 Unity 테스트의 종류와 실행법 |
+| [남은 과제](https://github.com/osy9611/ProjectT/blob/main/Docs/open-issues.md) | 남은 지적과 보류한 결정 |
+
 ### 제거된 기능의 이력
 
 | 기능 | 상태 |
