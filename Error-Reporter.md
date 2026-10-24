@@ -13,14 +13,6 @@
 
 ## 보고는 정적 ErrorReporter 하나로 모이고 sink만 바꿔 끼운다
 
-```mermaid
-flowchart LR
-    P["아무 스레드<br/>LogException, 로그 훅, UniTask 미관찰 예외"] --> Q["ConcurrentQueue"]
-    Q --> F["메인 스레드 Flush<br/>지문 집계, 반복 제한"]
-    F --> S["IErrorSink.Write"]
-    S --> FS["FileErrorSink"]
-```
-
 | 구성 요소 | 책임 |
 | --- | --- |
 | `Global` | 공개 진입점 `LogException`·`LogError`를 제공한다. `Init`에서 sink를 지정하고, `Update`와 일시정지에서 `Flush`하고, `Shutdown`에서 종료 오류를 보고한 뒤 sink를 해제한다 |
@@ -34,13 +26,52 @@ flowchart LR
 
 ## 오류는 아무 스레드에서 큐에 들어가고 메인 스레드의 Flush가 sink로 보낸다
 
-1. 앱 시작의 `SubsystemRegistration` 시점에 `ErrorReporter.ResetStatics`가 상태를 비우고 로그 훅과 UniTask 훅을 다시 구독한다. 이때부터 sink 없이 오류를 큐에 받는다.
-2. `Global.Init`이 `ErrorReporter.SetSinks`로 `FileErrorSink`를 지정한다. `SetSinks`는 추가가 아니라 교체다. 이어서 `InitializeAsync().Forget(LogException)`이 매니저 초기화를 시작하며, 초기화 실패는 이 Forget 경계에서 대기자 수와 관계없이 한 번 보고된다.
-3. `Report`는 아무 스레드에서 호출된다. null은 무시하고, 콘솔에 `Debug.LogException`을 한 번 쓰고, `AggregateException`은 내부 예외마다 같은 사건 id를 붙여 큐에 넣는다. 로그 훅은 Exception, Error, Assert만 받고 `ErrorReporter` 자신의 콘솔 출력은 다시 수집하지 않는다.
-4. 매 프레임 `Global.Update`가 매니저 갱신 뒤 finally에서 `Flush`를 호출한다. `Flush`는 시작 시점의 개수만 꺼내 지문별 횟수를 세고, 같은 지문은 1~5번째와 10의 거듭제곱 번째만 묶음에 넣어 sink마다 `Write`한다. 큐와 지문 종류의 상한은 각각 1000이다.
-5. sink가 예외를 던지면 그 sink를 세션 동안 목록에서 빼고 그 실패를 다시 보고한다. 실패는 다음 `Flush`에서 남은 sink로 전달된다.
-6. `OnApplicationPause(true)`도 `Flush`한다. 모바일은 백그라운드에서 종료 콜백 없이 프로세스가 끝날 수 있다.
-7. `Global.Shutdown`은 매니저 종료 오류를 모은 `AggregateException`을 catch에서 `LogException`으로 한 번 보고하고, finally에서 `Flush`한 뒤 `SetSinks()`로 sink를 해제한다.
+아래 그림은 오류 한 건이 발생해서 파일에 기록되기까지를 `ErrorReporter`, `Global`, `FileErrorSink` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 걸러지거나 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    S1["오류 발생, 아무 스레드<br/>LogException · 로그 훅 · UniTask 훅<br/>unitask"]
+    S2["Report가 콘솔에 한 번 쓰고<br/>Aggregate는 내부 예외마다 같은 id로 나눈다<br/>aggregate"]
+    S3["큐에 넣는다<br/>queue-cap"]
+    S4["Global.Update의 finally에서 Flush<br/>시작 시점의 개수만 꺼낸다<br/>update-flush"]
+    S5["지문 계산, 지문별 횟수 집계<br/>fingerprint · fp-cap"]
+    S6["sink마다 묶음 하나를 Write<br/>sink-fail"]
+    S7["FileErrorSink가 errors.log에 추가<br/>1MB를 넘으면 errors.1.log로 회전<br/>rotate"]
+    F2["수집하지 않음<br/>null, 자기 콘솔 출력,<br/>Exception·Error·Assert 밖의 로그<br/>cancel · recapture"]
+    F3["큐 한도 1000 초과<br/>개수만 세고<br/>다음 Flush에서 한 건으로 보고<br/>queue-cap"]
+    F5["반복 지문<br/>1~5번째와 10의 거듭제곱 번째만<br/>묶음에 넣는다<br/>repeat"]
+    F6["sink 예외<br/>세션 동안 제외하고<br/>그 실패를 다시 보고<br/>sink-fail"]
+    F7["일시적 I/O 실패<br/>회전을 건너뛰거나 묶음을 버리고<br/>다음 기록에 버린 수를 남긴다<br/>transient"]
+    X["초기화·종료 경계<br/>Global이 초기화 실패와 종료 오류를<br/>한 번 보고하고, 종료 때 Flush한 뒤<br/>sink를 해제한다<br/>init-cancel · init-message · late-fail<br/>init-waiters · shutdown-once · sinks-once"]
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7
+    S2 -.-> F2
+    S3 -.-> F3
+    S5 -.-> F5
+    S6 -.-> F6
+    S7 -.-> F7
+    S7 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class S1,S7 edge
+    class S2,S3,S4,S5,S6 step
+    class F2,F3,F5,F6,F7 fail
+    class X stop
+```
+
+그림에 담지 않은 조건은 다음과 같다.
+
+- 앱 시작의 `SubsystemRegistration` 시점에 `ErrorReporter.ResetStatics`가 상태를 비우고 로그 훅과 UniTask 훅을 다시 구독한다. 이때부터 sink 없이 오류를 큐에 받고, sink가 없으면 `Flush`는 큐를 비우고 횟수만 센다.
+- `Global.Init`이 `ErrorReporter.SetSinks`로 `FileErrorSink`를 지정한다. `SetSinks`는 추가가 아니라 교체다.
+- 지문 종류가 1000을 넘으면 새 지문은 `Overflow` 한 칸에서 센다(`fp-cap`).
+- 제외된 sink의 실패는 다음 `Flush`에서 남은 sink로 전달된다.
+- `OnApplicationPause(true)`도 `Flush`한다. 모바일은 백그라운드에서 종료 콜백 없이 프로세스가 끝날 수 있다.
+
+초기화 실패는 `Global.Init`의 `InitializeAsync().Forget(LogException)` 경계에서 대기자 수와 관계없이 한 번 보고된다. 초기화 중 종료로 생긴 취소는 `InitializeAsync`가 삼키고, 종료 뒤 늦게 실패한 매니저의 오류는 `ManagerHost`의 `Forget(Global.LogException)`이 보고한다. `Global.Shutdown`은 매니저 종료 오류를 모은 `AggregateException`을 catch에서 `LogException`으로 한 번 보고하고, finally에서 `Flush`한 뒤 `SetSinks()`로 sink를 해제한다.
 
 지문 규칙, 수집 경로별 `Kind`와 스택, 파일 형식과 회전 세부는 [오류 보고 문서의 지문은 예외를 위치로, 로그를 메시지와 위치로 묶는다](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md#지문은-예외를-위치로-로그를-메시지와-위치로-묶는다)와 [Global 생명주기가 sink 지정과 Flush 시점을 정한다](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md#global-생명주기가-sink-지정과-flush-시점을-정한다)를 따른다.
 
@@ -71,26 +102,26 @@ catch를 둘 수 있는 위치와 오류 보고 코드의 catch 목록은 [오�
 
 콘솔 테스트 `LifecycleTests`의 `ErrorReporterTests`는 제품의 `ErrorReport` 폴더 코드, `Global`, `ManagerHost`, `ErrorCollector`를 그대로 컴파일하고 Unity API만 스텁으로 바꿔 실행한다. 주요 시나리오는 다음과 같다.
 
-| 시나리오 | 확인하는 것 |
-| --- | --- |
-| `ErrorReporter: aggregate is split per inner with one event id and delivered once` | `AggregateException`을 내부 예외별로 나누고 같은 id로 한 번 전달하며 콘솔에는 한 번 쓴다 |
-| `ErrorReporter: cancellation that reaches the reporter is reported and null is ignored` | 보고 경계까지 온 취소는 보고하고 null은 무시한다 |
-| `ErrorReporter: own console writes are not recaptured while external Unity logs are` | 자신의 콘솔 출력은 다시 수집하지 않고 외부 로그는 수집한다. `LogError`의 지문은 호출 위치를 가리킨다 |
-| `ErrorReporter: unobserved UniTask exception is routed to the reporter` | UniTask 미관찰 예외가 보고된다 |
-| `ErrorReporter: hook fingerprints separate messages and source lines but not IL offsets` | 지문이 메시지와 줄을 구분하고 IL 오프셋은 무시한다 |
-| `ErrorReporter: repeated fingerprint is capped and the occurrence count stays visible` | 같은 지문의 반복 전달 제한과 발생 순번 |
-| `ErrorReporter: queue cap drops overflow and reports the dropped count` | 큐 상한을 넘은 이벤트를 버리고 개수를 보고한다 |
-| `ErrorReporter: distinct fingerprints beyond the cap share one bucket` | 지문 종류 상한 뒤 새 지문은 `Overflow` 한 칸에서 센다 |
-| `ErrorReporter: failing sink is removed without recursion and other sinks keep receiving` | 실패한 sink만 빠지고 실패가 순환하지 않는다 |
-| `ErrorReporter: Global.Update flushes even when a manager update throws` | 매니저 갱신이 예외를 던져도 `Flush`가 실행된다 |
-| `ErrorReporter: host shutdown errors are reported once` | 초기화 실패 정리와 종료 오류를 한 번만 보고한다 |
-| `ErrorReporter: initialization failure by cancellation exception reaches the caller` | 취소 예외로 인한 초기화 실패가 호출자에게 전달된다 |
-| `ErrorReporter: initialization failure by cancellation exception keeps its message` | 그 실패의 메시지가 보고에 남는다 |
-| `ErrorReporter: manager failing after shutdown during initialization is reported once` | 초기화 중 종료 뒤 늦게 실패한 매니저 오류를 한 번 보고한다 |
-| `ErrorReporter: initialization failure is reported once with {waiters} readiness waiters` | 준비 대기자가 0명, 1명, 3명일 때 모두 초기화 실패를 한 번만 보고한다 |
-| `ErrorReporter: recreated or duplicate Global does not duplicate sinks` | `Global` 재생성과 중복 인스턴스에서 sink가 겹치지 않는다 |
-| `FileErrorSink: rotates once at the size cap` | 크기 상한에서 파일을 한 번 회전한다 |
-| `FileErrorSink: keeps working after a transient IO failure` | 일시적 파일 잠금 뒤 복구하고 버린 묶음 수를 남긴다 |
+| 꼬리표 | 시나리오 | 확인하는 것 |
+| --- | --- | --- |
+| `aggregate` | `ErrorReporter: aggregate is split per inner with one event id and delivered once` | `AggregateException`을 내부 예외별로 나누고 같은 id로 한 번 전달하며 콘솔에는 한 번 쓴다 |
+| `cancel` | `ErrorReporter: cancellation that reaches the reporter is reported and null is ignored` | 보고 경계까지 온 취소는 보고하고 null은 무시한다 |
+| `recapture` | `ErrorReporter: own console writes are not recaptured while external Unity logs are` | 자신의 콘솔 출력은 다시 수집하지 않고 외부 로그는 수집한다. `LogError`의 지문은 호출 위치를 가리킨다 |
+| `unitask` | `ErrorReporter: unobserved UniTask exception is routed to the reporter` | UniTask 미관찰 예외가 보고된다 |
+| `fingerprint` | `ErrorReporter: hook fingerprints separate messages and source lines but not IL offsets` | 지문이 메시지와 줄을 구분하고 IL 오프셋은 무시한다 |
+| `repeat` | `ErrorReporter: repeated fingerprint is capped and the occurrence count stays visible` | 같은 지문의 반복 전달 제한과 발생 순번 |
+| `queue-cap` | `ErrorReporter: queue cap drops overflow and reports the dropped count` | 큐 상한을 넘은 이벤트를 버리고 개수를 보고한다 |
+| `fp-cap` | `ErrorReporter: distinct fingerprints beyond the cap share one bucket` | 지문 종류 상한 뒤 새 지문은 `Overflow` 한 칸에서 센다 |
+| `sink-fail` | `ErrorReporter: failing sink is removed without recursion and other sinks keep receiving` | 실패한 sink만 빠지고 실패가 순환하지 않는다 |
+| `update-flush` | `ErrorReporter: Global.Update flushes even when a manager update throws` | 매니저 갱신이 예외를 던져도 `Flush`가 실행된다 |
+| `shutdown-once` | `ErrorReporter: host shutdown errors are reported once` | 초기화 실패 정리와 종료 오류를 한 번만 보고한다 |
+| `init-cancel` | `ErrorReporter: initialization failure by cancellation exception reaches the caller` | 취소 예외로 인한 초기화 실패가 호출자에게 전달된다 |
+| `init-message` | `ErrorReporter: initialization failure by cancellation exception keeps its message` | 그 실패의 메시지가 보고에 남는다 |
+| `late-fail` | `ErrorReporter: manager failing after shutdown during initialization is reported once` | 초기화 중 종료 뒤 늦게 실패한 매니저 오류를 한 번 보고한다 |
+| `init-waiters` | `ErrorReporter: initialization failure is reported once with {waiters} readiness waiters` | 준비 대기자가 0명, 1명, 3명일 때 모두 초기화 실패를 한 번만 보고한다 |
+| `sinks-once` | `ErrorReporter: recreated or duplicate Global does not duplicate sinks` | `Global` 재생성과 중복 인스턴스에서 sink가 겹치지 않는다 |
+| `rotate` | `FileErrorSink: rotates once at the size cap` | 크기 상한에서 파일을 한 번 회전한다 |
+| `transient` | `FileErrorSink: keeps working after a transient IO failure` | 일시적 파일 잠금 뒤 복구하고 버린 묶음 수를 남긴다 |
 
 Unity 테스트에는 `ErrorReporter` 전용 테스트가 없다. `ProjectTSamplePlayModeTests.P0FeatureSample`은 `scene` 검사 그룹의 의도한 전환 실패(겹친 요청, 진입 실패)가 `Global.LogException`으로 예외 로그를 남기는지 `LogAssert.Expect`로 확인하고, `console` 검사 그룹이 그 밖의 Error·Exception 로그가 없는지 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
