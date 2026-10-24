@@ -40,12 +40,6 @@ ProjectT는 여러 게임 프로젝트에서 함께 쓰는 공통 기능을 모�
 | [테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md) | 콘솔 테스트와 Unity 테스트의 종류와 실행법 |
 | [남은 과제](https://github.com/osy9611/ProjectT/blob/main/Docs/open-issues.md) | 남은 지적과 보류한 결정 |
 
-### 제거된 기능의 이력
-
-| 기능 | 상태 |
-|------|------|
-| [Client Local Storage](https://github.com/osy9611/ProjectT/wiki/Client-Local-Storage) | 저장 엔진과 매니저 등록이 제거되어 현재 런타임에서 사용할 수 없음. 페이지는 이전 구현의 이력 |
-
 ## 프로젝트 목표
 
 1. 여러 프로젝트에서 반복되는 기능을 재사용 가능한 모듈로 제공한다.
