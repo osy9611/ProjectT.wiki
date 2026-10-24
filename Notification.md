@@ -2,7 +2,7 @@
 
 `NotificationManager`는 통지 id별로 구독 목록을 두고, 통지할 때 그 id의 리스너 델리게이트를 등록 순서대로 직접 호출한다. 공개 API는 `Subscribe(id, listener, ownerToken)`와 `Publish(id)` 두 개이고, 구독 수명은 소유자의 취소 토큰이 정한다. 소유자 토큰이 취소된 구독은 그 순간부터 통지를 받지 않는다.
 
-이 페이지는 통지 시스템의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점과 구독·통지 계약의 정본은 [구조 문서의 Notification](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#notification)이고, 수명 토큰 취소 뒤 새 작업을 거부하는 규칙은 [구조 문서의 종료](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#종료)에 있다.
+이 페이지는 통지 시스템의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점과 구독·통지 계약의 상세 문서는 [구조 문서의 Notification](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#notification)이고, 수명 토큰 취소 뒤 새 작업을 거부하는 규칙은 [구조 문서의 종료](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#종료)에 있다.
 
 ## 이전 구조는 문자열로 메서드를 찾아 모든 핸들러를 호출했다
 

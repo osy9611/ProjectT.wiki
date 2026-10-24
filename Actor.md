@@ -2,7 +2,7 @@
 
 Actor는 MonoBehaviour 하나(`ComBaseActor`)다. 풀에서 대여한 뒤 공개 `Spawn()`으로 스폰을 시작하고, 반납이나 파괴로 스폰을 끝낸다. 입력 컨텍스트 등록, 스킬·Status 정리, 풀 연동은 기반 클래스의 생명주기가 맡고, 생명주기 단계가 실패하면 첫 예외를 그대로 전파한 뒤 Actor를 격리 상태로 바꿔 파괴할 때까지 다시 쓰지 않는다.
 
-이 페이지는 Actor 생명주기의 설계 이유와 Actor를 만드는 개발자가 알아야 할 계약을 요약한다. 상태 값과 호출별 상태 전이의 정본은 [Actor 생명주기 문서의 상태는 ActorState 하나가 정한다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#상태는-actorstate-하나가-정한다)와 [호출마다 진행하는 상태와 거부하는 상태가 정해져 있다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#호출마다-진행하는-상태와-거부하는-상태가-정해져-있다)이다. 스폰과 스폰 종료의 단계는 [초기화가 끝나지 않은 Actor는 Spawn이 다시 초기화한다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#초기화가-끝나지-않은-actor는-spawn이-다시-초기화한다)와 [반납과 파괴는 같은 스폰 종료 경로를 지난다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#반납과-파괴는-같은-스폰-종료-경로를-지난다)에, 씬 Scope 풀 연동은 [씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)에 있다.
+이 페이지는 Actor 생명주기의 설계 이유와 Actor를 만드는 개발자가 알아야 할 계약을 요약한다. 상태 값과 호출별 상태 전이의 상세 문서는 [Actor 생명주기 문서의 상태는 ActorState 하나가 정한다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#상태는-actorstate-하나가-정한다)와 [호출마다 진행하는 상태와 거부하는 상태가 정해져 있다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#호출마다-진행하는-상태와-거부하는-상태가-정해져-있다)이다. 스폰과 스폰 종료의 단계는 [초기화가 끝나지 않은 Actor는 Spawn이 다시 초기화한다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#초기화가-끝나지-않은-actor는-spawn이-다시-초기화한다)와 [반납과 파괴는 같은 스폰 종료 경로를 지난다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#반납과-파괴는-같은-스폰-종료-경로를-지난다)에, 씬 Scope 풀 연동은 [씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)에 있다.
 
 ## 이전 구조는 로직과 몸체가 나뉘어 수명과 소유자를 따로 맞춰야 했다
 
@@ -22,7 +22,7 @@ Actor는 MonoBehaviour 하나(`ComBaseActor`)다. 풀에서 대여한 뒤 공개
 | `SkillAgent`, `Status` | 필요한 파생 Actor만 `OnInit`에서 `AddSkillAgent()`, `AddStatus()`로 붙인다. 틱, 취소, 해제는 기반 클래스가 부른다 |
 | `PoolManager` | 대여(`Get`), 반납(`Return`), 파괴(`Destroy`)의 진입점이다. `ClearScope`는 씬 정지 직후 씬 Scope 풀을 정리하고 그 Scope의 새 대여를 거부한다 |
 
-상태 값마다의 뜻은 정본의 [상태 표](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#상태는-actorstate-하나가-정한다)에 있다. 수명은 컴포넌트 수명(`Awake`, `OnInit`부터 `OnDestroy`까지 한 번)과 스폰 수명(대여마다 `Spawn()`부터 `OnRelease`까지) 두 겹이다.
+상태 값마다의 뜻은 상세 문서의 [상태 표](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#상태는-actorstate-하나가-정한다)에 있다. 수명은 컴포넌트 수명(`Awake`, `OnInit`부터 `OnDestroy`까지 한 번)과 스폰 수명(대여마다 `Spawn()`부터 `OnRelease`까지) 두 겹이다.
 
 ## 스폰은 검사, 초기화 보정, 진입, 활성화 순서로 진행하고 스폰 종료는 반납과 파괴가 맡는다
 

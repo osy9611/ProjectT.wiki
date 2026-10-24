@@ -2,7 +2,7 @@
 
 오류는 `Global.LogException`, `Global.LogError`와 자동 수집 경로를 거쳐 정적 `ErrorReporter`의 큐에 들어간다. 어느 스레드에서 난 오류든 메인 스레드의 `Flush`가 지문으로 묶고 반복 전달을 제한한 뒤 교체할 수 있는 sink로 내보낸다. 한 오류는 큰 흐름의 경계에서 한 번만 보고된다.
 
-이 페이지는 오류 보고의 설계 이유와 게임 코드가 알아야 할 계약을 요약한다. 수집 경로별 형식, 지문 규칙, 스레드 모델, catch 위치 목록과 알려진 한계의 정본은 [오류 보고 문서](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md)이고, 오류 처리 규칙의 정본은 [AGENTS.md의 오류 처리](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md#오류-처리)다.
+이 페이지는 오류 보고의 설계 이유와 게임 코드가 알아야 할 계약을 요약한다. 수집 경로별 형식, 지문 규칙, 스레드 모델, catch 위치 목록과 알려진 한계의 상세 문서는 [오류 보고 문서](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md)이고, 오류 처리 규칙의 상세 문서는 [AGENTS.md의 오류 처리](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md#오류-처리)다.
 
 ## 이전 구조는 오류를 문자열로 바꾸고 경로마다 따로 보고했다
 

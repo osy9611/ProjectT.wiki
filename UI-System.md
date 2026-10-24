@@ -2,7 +2,7 @@
 
 모든 UI는 `UIBase` 하나를 상속하고 `eUIContainerType`(Static, Dynamic, System)으로 분류한다. 생성, 표시, 해제의 수명과 Static 스택은 `UIContainer`가 소유하고, 공개 진입점은 `UIManager`(`Global.UI`)다. 같은 UI의 비동기 생성은 하나로 공유하고, 씬이 바뀌면 System UI만 남기며, 보이는 Static 최상단이 있는 동안 게임 입력을 막는다.
 
-이 페이지는 UI 시스템의 설계 이유와 UI를 만들고 여는 개발자가 알아야 할 계약을 요약한다. 위젯 종류, 공개 진입점, 바인딩·패드 선택 대상·프리팹 루트 규칙, HUD의 정본은 [구조 문서의 UI](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#ui)다. 입력 포커스를 받는 쪽의 계약은 [Input System](https://github.com/osy9611/ProjectT/wiki/Input-System)에 있다.
+이 페이지는 UI 시스템의 설계 이유와 UI를 만들고 여는 개발자가 알아야 할 계약을 요약한다. 위젯 종류, 공개 진입점, 바인딩·패드 선택 대상·프리팹 루트 규칙, HUD의 상세 문서는 [구조 문서의 UI](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#ui)다. 입력 포커스를 받는 쪽의 계약은 [Input System](https://github.com/osy9611/ProjectT/wiki/Input-System)에 있다.
 
 ## 이전 구조는 UI 종류마다 관리 코드가 따로 있고 스택과 수명을 호출자가 맞췄다
 

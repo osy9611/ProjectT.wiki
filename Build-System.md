@@ -2,7 +2,7 @@
 
 Jenkins 빌드 한 번은 Unity를 요청한 타깃으로 띄워 Addressables 빌드, Firebase 업로드, 플레이어 빌드를 차례로 실행한다. 어느 단계든 실패하면 그 뒤 단계를 실행하지 않고 Unity가 종료 코드 1로 끝나며, `build.ps1`과 Jenkins가 그 코드를 그대로 받는다.
 
-이 페이지는 빌드 파이프라인의 설계 이유와 빌드를 돌리는 사람이 알아야 할 계약을 요약한다. 단계 순서, 인자, `build.ps1`과 `Jenkinsfile`의 정본은 [구조 문서의 빌드](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#빌드)이고, 버린 방식의 정본은 [구조 문서의 빌드 흐름에서 버린 방식](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#빌드-흐름에서-버린-방식)이다.
+이 페이지는 빌드 파이프라인의 설계 이유와 빌드를 돌리는 사람이 알아야 할 계약을 요약한다. 단계 순서, 인자, `build.ps1`과 `Jenkinsfile`의 상세 문서는 [구조 문서의 빌드](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#빌드)이고, 버린 방식의 상세 문서는 [구조 문서의 빌드 흐름에서 버린 방식](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#빌드-흐름에서-버린-방식)이다.
 
 ## 이전 구조는 업로드와 빌드의 실패가 CI에 전달되지 않았다
 

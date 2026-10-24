@@ -2,7 +2,7 @@
 
 `SceneManager`는 씬마다 `SceneBase` 컴포넌트와 `ResourceScope`를 묶어 전환한다. 전환은 한 번에 하나만 진행하고, 진행 중에는 입력을 막는다. Single 전환은 이전 씬을 정지하고 그 씬 Scope의 풀을 정리한 뒤 언로드하고, 언로드가 끝난 다음에 씬 Scope를 교체한다.
 
-이 페이지는 씬 전환의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 전환 단계, 시작 씬 재사용, 씬 정지, 콜백형 `Transition`의 정본은 [구조 문서의 Scene](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#scene)이다. 씬 정지 직후의 풀 정리는 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)에 있다.
+이 페이지는 씬 전환의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 전환 단계, 시작 씬 재사용, 씬 정지, 콜백형 `Transition`의 상세 문서는 [구조 문서의 Scene](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#scene)이다. 씬 정지 직후의 풀 정리는 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)에 있다.
 
 ## 이전 구조는 씬 초기화가 한곳에 몰리고 씬 단위 소유가 없었다
 

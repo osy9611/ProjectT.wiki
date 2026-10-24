@@ -2,7 +2,7 @@
 
 `PoolManager`(`Global.Pool`)는 `ResourceScope`와 원본 프리팹마다 `GameObjectPool`을 하나씩 두고, Scope가 해제되면 그 Scope의 풀을 원본 리소스보다 먼저 정리한다. 반납은 `IPoolable.OnReturn` 콜백이 모두 성공한 뒤에만 객체를 쉬는 목록으로 옮기므로, 반납에 실패한 객체도 대여 중으로 남아 상위 정리가 찾을 수 있다.
 
-이 페이지는 풀 수명의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점과 `ClearScope`의 정본은 [구조 문서의 Pool](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#pool)이다. 씬 Scope 풀이 정리되는 시점과 Actor 쪽 반납 규칙은 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)와 [반납과 파괴는 같은 스폰 종료 경로를 지난다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#반납과-파괴는-같은-스폰-종료-경로를-지난다)에 있다.
+이 페이지는 풀 수명의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점과 `ClearScope`의 상세 문서는 [구조 문서의 Pool](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#pool)이다. 씬 Scope 풀이 정리되는 시점과 Actor 쪽 반납 규칙은 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)와 [반납과 파괴는 같은 스폰 종료 경로를 지난다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#반납과-파괴는-같은-스폰-종료-경로를-지난다)에 있다.
 
 ## 이전 구조는 풀을 이름으로 찾고 씬·리소스 수명과 연결하지 않았다
 

@@ -2,7 +2,7 @@
 
 입력은 `InputManager`(`Global.Input`) 하나가 소유한다. 프로젝트 전역 입력 에셋, 주 유저 1명의 장치 페어링, EventSystem, 게임 입력과 UI 입력의 허용 판정이 모두 이 매니저에 있다. Actor는 `InputContext`를 등록만 하고, Actor가 `Active`인 동안에만 우선순위 순으로 입력을 받는다. 대상은 콘솔 패드이고, PC 키보드·마우스는 개발과 검증용으로 함께 지원한다.
 
-이 페이지는 입력 시스템의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 허용 조건 표, 장치 정책의 정본은 [구조 문서의 Input](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#input)이다. Actor 쪽 등록 시점과 등록 수명, `onReset` 규칙은 [Actor 생명주기 문서의 입력 컨텍스트는 Actor가 Active인 동안만 입력을 받는다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#입력-컨텍스트는-actor가-active인-동안만-입력을-받는다)에 있다.
+이 페이지는 입력 시스템의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 허용 조건 표, 장치 정책의 상세 문서는 [구조 문서의 Input](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#input)이다. Actor 쪽 등록 시점과 등록 수명, `onReset` 규칙은 [Actor 생명주기 문서의 입력 컨텍스트는 Actor가 Active인 동안만 입력을 받는다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#입력-컨텍스트는-actor가-active인-동안만-입력을-받는다)에 있다.
 
 ## 이전 구조는 Actor마다 입력 에셋을 복제하고 UI와 게임 입력을 따로 받았다
 

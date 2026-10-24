@@ -22,7 +22,7 @@ Project J에서 가져온 시스템을 기능은 그대로 두고 가독성, 중
 
 ## 리팩토링 판정 기준
 
-판정 기준의 정본은 [REFACTORING_CRITERIA.md](https://github.com/osy9611/ProjectT/blob/main/REFACTORING_CRITERIA.md)다. 아래는 요약이다.
+판정 기준의 상세 문서는 [REFACTORING_CRITERIA.md](https://github.com/osy9611/ProjectT/blob/main/REFACTORING_CRITERIA.md)다. 아래는 요약이다.
 
 순수 리팩토링은 **외부에서 관찰되는 계약을 유지하면서 내부 구조만 바꾸는 작업**이다. 여기서 계약은 다음을 말한다.
 
@@ -54,7 +54,7 @@ Project J에서 가져온 시스템을 기능은 그대로 두고 가독성, 중
 
 ## 공통 규칙
 
-작업 규칙의 정본은 [AGENTS.md](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md)다. 리팩토링 전체에 영향을 준 규칙은 두 가지다.
+작업 규칙의 상세 문서는 [AGENTS.md](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md)다. 리팩토링 전체에 영향을 준 규칙은 두 가지다.
 
 - 매니저는 `Global`로만 조회한다. 인자로 넘기거나 필드에 캐싱하지 않고, `SceneBase` 같은 기반 클래스에 매니저 기능을 다시 노출하지 않는다. 수명 토큰이 취소되면 Ready 매니저를 조회할 수는 있어도 새 리소스 로드와 풀 대여는 시작하지 않는다.
 - catch는 큰 흐름의 경계에만 둔다. 개별 객체와 호출 단위의 실패는 그대로 전파해 최종 경계에서 한 번 보고한다. catch를 둘 수 있는 위치는 [error-reporting.md](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md)에 있다.
@@ -99,7 +99,7 @@ Project J에서 가져온 시스템을 기능은 그대로 두고 가독성, 중
 
 ## 작업 방식
 
-리팩토링은 다음 세 규칙으로 진행했다. 규칙의 정본은 [AGENTS.md](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md)의 "작업 진행"이다.
+리팩토링은 다음 세 규칙으로 진행했다. 규칙의 상세 문서는 [AGENTS.md](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md)의 "작업 진행"이다.
 
 - 백로그 항목은 항목마다 별도 세션에서 진행하고, 원래 세션에는 결과와 다음 작업만 보고한다.
 - 커밋, 병합, push는 사용자 승인 뒤에 한다.

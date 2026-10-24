@@ -2,7 +2,7 @@
 
 `ResourceManager`는 Addressables 에셋을 `ResourceScope` 단위로 소유한다. 같은 주소는 한 번만 로드하고, 그 리소스를 소유한 Scope가 모두 해제되면 핸들을 해제한다. 같은 리소스를 기다리는 호출자는 로드 하나를 공유하고, 로드가 실패하면 모두 최초 예외를 원래 스택 그대로 받는다.
 
-이 페이지는 리소스 수명의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 리소스 상태, `PatchManager`의 초기화 세부의 정본은 [구조 문서의 Patch와 Resource](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#patch와-resource)다. 씬 Scope 풀이 정리되는 시점은 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)에 있다.
+이 페이지는 리소스 수명의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 리소스 상태, `PatchManager`의 초기화 세부의 상세 문서는 [구조 문서의 Patch와 Resource](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#patch와-resource)다. 씬 Scope 풀이 정리되는 시점은 [Actor 생명주기 문서의 씬 Scope 풀은 씬 정지 직후 정리된다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#씬-scope-풀은-씬-정지-직후-정리된다)에 있다.
 
 ## 이전 구조는 실패를 알리지 못하고 수명을 플래그 하나로 정했다
 

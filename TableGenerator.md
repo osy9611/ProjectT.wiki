@@ -2,7 +2,7 @@
 
 `DesignGenerator`는 `DesignTable/Data`의 엑셀 원본을 검사한 뒤 테이블 클래스, `DataMgr.dll`, 테이블 bytes와 다국어 bytes를 만든다. 검사에서 오류가 하나라도 나오면 코드와 데이터를 쓰지 않고 종료 코드 1로 끝난다. 실행 중에는 `DataManager`가 bytes를 모두 읽고 인덱스와 참조 연결까지 성공한 뒤에만 데이터를 한 번에 교체한다.
 
-이 페이지는 테이블 생성기와 테이블 로드의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 생성 멤버의 계약은 [구조 문서의 테이블 생성](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#테이블-생성)이, `DataManager`의 공개 진입점과 로드 계약은 [구조 문서의 Data](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#data)가 정본이다. 생성기 검사의 실행 방법은 [RefactoringTests 문서의 TableGenerator 검사](https://github.com/osy9611/ProjectT/blob/main/Tools/RefactoringTests/README.md#tablegenerator-검사)에 있다.
+이 페이지는 테이블 생성기와 테이블 로드의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 생성 멤버의 계약은 [구조 문서의 테이블 생성](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#테이블-생성)이, `DataManager`의 공개 진입점과 로드 계약은 [구조 문서의 Data](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#data)가 상세 문서다. 생성기 검사의 실행 방법은 [RefactoringTests 문서의 TableGenerator 검사](https://github.com/osy9611/ProjectT/blob/main/Tools/RefactoringTests/README.md#tablegenerator-검사)에 있다.
 
 ## 이전 구조는 생성이 Unity Editor에 묶이고 PK 중복을 조용히 넘겼다
 

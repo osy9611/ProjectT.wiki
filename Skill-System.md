@@ -2,7 +2,7 @@
 
 스킬 시스템(`AbilitySystem`)은 Actor 하나에 스킬 발동, 지속 효과, 태그, 스탯·자원을 붙이는 Unity 비의존 C# 코어다. Actor마다 `SkillAgent` 하나가 스킬, 효과, 태그를 소유하고, 열기, 틱, 취소, 정리는 `ComBaseActor` 생명주기가 부르므로 게임 코드는 스킬 등록, 발동, 효과 적용만 한다. 발동은 발동마다 이벤트 한 쌍을 내고, 효과는 적용의 역순으로 제거되며, 스폰이 끝나면 스킬, 효과, 태그, 스탯 값이 다음 스폰으로 넘어가지 않는다.
 
-이 페이지는 스킬 시스템의 설계 이유와 스킬·효과를 쓰는 개발자가 알아야 할 계약을 요약한다. 정본은 [스킬 시스템 문서](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md)다. 발동 조건과 종료 계약은 [스킬은 Idle일 때만 발동하고 발동마다 이벤트 한 쌍을 낸다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#스킬은-idle일-때만-발동하고-발동마다-이벤트-한-쌍을-낸다)에, 효과의 처리 규칙은 [효과는 정해진 순서로 적용하고 역순으로 제거한다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#효과는-정해진-순서로-적용하고-역순으로-제거한다)에 있다. 태그 규칙은 [태그는 부여 횟수를 세고 0과 1 사이를 넘을 때만 이벤트를 낸다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#태그는-부여-횟수를-세고-0과-1-사이를-넘을-때만-이벤트를-낸다)에, 스탯 계산과 자원 규칙은 [Status는 스탯과 자원을 따로 저장한다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#status는-스탯과-자원을-따로-저장한다)에, 테이블 변환은 [테이블 해석은 어댑터 한 곳에서 한다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#테이블-해석은-어댑터-한-곳에서-한다)에 있다.
+이 페이지는 스킬 시스템의 설계 이유와 스킬·효과를 쓰는 개발자가 알아야 할 계약을 요약한다. 상세 문서는 [스킬 시스템 문서](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md)다. 발동 조건과 종료 계약은 [스킬은 Idle일 때만 발동하고 발동마다 이벤트 한 쌍을 낸다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#스킬은-idle일-때만-발동하고-발동마다-이벤트-한-쌍을-낸다)에, 효과의 처리 규칙은 [효과는 정해진 순서로 적용하고 역순으로 제거한다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#효과는-정해진-순서로-적용하고-역순으로-제거한다)에 있다. 태그 규칙은 [태그는 부여 횟수를 세고 0과 1 사이를 넘을 때만 이벤트를 낸다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#태그는-부여-횟수를-세고-0과-1-사이를-넘을-때만-이벤트를-낸다)에, 스탯 계산과 자원 규칙은 [Status는 스탯과 자원을 따로 저장한다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#status는-스탯과-자원을-따로-저장한다)에, 테이블 변환은 [테이블 해석은 어댑터 한 곳에서 한다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#테이블-해석은-어댑터-한-곳에서-한다)에 있다.
 
 ## 이전 구조는 Switch 분기와 전역 풀의 버프라 기능 추가와 수명 관리가 어려웠다
 
@@ -69,7 +69,7 @@
 - 스킬·효과 콜백의 실패는 그 콜백을 부른 Actor 생명주기 단계의 실패가 된다. `OnEnter`의 `GiveSkill`·`ApplyEffect` 실패는 진입 실패(`EnterFailed`), 비활성화의 스킬 취소 실패는 `Faulted`, 스폰 종료의 `OnRemove`·`OnEnd` 실패는 `EndFaulted`이고, 효과 틱과 활성 스킬 `OnUpdate`의 실패는 Actor를 격리하지 않는다.
 - 턴제처럼 프레임 시간과 다른 단위가 필요하면 `AutoTickSkills`를 false로 재정의하고 `TickSkills(float)`로 직접 진행한다. `TurnUnit`은 턴이 끝날 때 `TickSkills(1f)`를 호출한다.
 
-태그 부여 횟수와 이벤트, 스탯 공식과 자원 제한은 정본의 [태그](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#태그는-부여-횟수를-세고-0과-1-사이를-넘을-때만-이벤트를-낸다)와 [Status](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#status는-스탯과-자원을-따로-저장한다) 절을, 실패별 결과는 [스킬과 효과의 실패는 Actor 생명주기 단계의 실패가 된다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#스킬과-효과의-실패는-actor-생명주기-단계의-실패가-된다)를 따른다.
+태그 부여 횟수와 이벤트, 스탯 공식과 자원 제한은 상세 문서의 [태그](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#태그는-부여-횟수를-세고-0과-1-사이를-넘을-때만-이벤트를-낸다)와 [Status](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#status는-스탯과-자원을-따로-저장한다) 절을, 실패별 결과는 [스킬과 효과의 실패는 Actor 생명주기 단계의 실패가 된다](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#스킬과-효과의-실패는-actor-생명주기-단계의-실패가-된다)를 따른다.
 
 ## 코어는 GAS형 모듈만 맡고 소유는 Actor에, 시간은 틱 하나에, 테이블 해석은 어댑터 한 곳에 둔다
 
@@ -85,7 +85,7 @@
 - **종료 사유는 `Completed`, `Cancelled` 두 값이다.** 정리 중 취소도 `Cancelled`다. 정리와 게임 중 취소를 구분할 실행 클래스가 없어 `Released`는 추가하지 않았다.
 - **코어는 asmdef 없이 Assembly-CSharp에 컴파일한다.** 코어를 asmdef로 나눴다가 지웠다. 코어가 `UnityEngine`, `Global`, `DesignTable`, `ComBaseActor`를 참조하지 않는 것은 컴파일러가 아니라 리뷰로 지키고, 게임 코드가 코어의 internal API를 호출할 수 있다는 한계가 남는다.
 
-AbilityTask, EffectSpec, 계층형 태그, 면역, 시전자별 중첩처럼 보류한 항목과 그 이유는 정본의 [한계와 보류 항목](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#한계와-보류-항목)에 있다.
+AbilityTask, EffectSpec, 계층형 태그, 면역, 시전자별 중첩처럼 보류한 항목과 그 이유는 상세 문서의 [한계와 보류 항목](https://github.com/osy9611/ProjectT/blob/main/Docs/ability-system.md#한계와-보류-항목)에 있다.
 
 ## SkillTests와 ActorSkillTests가 발동 판정과 효과 적용·제거를 검사한다
 

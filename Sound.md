@@ -2,7 +2,7 @@
 
 `SoundManager`(`Global.Sound`)는 `eSound`(Bgm, FX, UI)마다 2D `AudioSource` 채널을 하나씩 두고, 채널마다 페이드를 따로 소유해 한 채널의 재생과 정지가 다른 채널의 페이드를 끊지 않는다. 3D 공간 음원은 초기화 때 만든 전용 풀에서 대여해 재생하고, 끝난 음원은 0.1초 간격으로 반납한다. 공간 음원과 FX·UI 클립은 씬 Scope 클립을 쓰므로 Single 씬 전환이 씬 Scope를 해제하기 전에 모두 멈춘다.
 
-이 페이지는 사운드 재생의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 같은 BGM 처리, 페이드 시간, 3D 볼륨, 완료 검사 제외 조건, `Clear`와 공간 음원 풀 수명의 정본은 [구조 문서의 Sound](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#sound)다. 공간 음원 오브젝트의 대여와 반납은 [Pool System](https://github.com/osy9611/ProjectT/wiki/Pool-System)의 계약을 따른다.
+이 페이지는 사운드 재생의 설계 이유와 호출자가 알아야 할 계약을 요약한다. 공개 진입점, 같은 BGM 처리, 페이드 시간, 3D 볼륨, 완료 검사 제외 조건, `Clear`와 공간 음원 풀 수명의 상세 문서는 [구조 문서의 Sound](https://github.com/osy9611/ProjectT/blob/main/Docs/architecture.md#sound)다. 공간 음원 오브젝트의 대여와 반납은 [Pool System](https://github.com/osy9611/ProjectT/wiki/Pool-System)의 계약을 따른다.
 
 ## 이전 구조는 채널이 페이드 토큰을 공유하고 클립이 앱 종료까지 남았다
 
