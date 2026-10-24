@@ -1,15 +1,15 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    S1["호출자 토큰 확인, Scope 선택,<br/>주소와 타입 검사<br/>pre-canceled · reject"]
-    S2["리소스를 쓰거나 새로 만들어 로드 시작,<br/>Owners에 Scope 추가<br/>share · app-owner · derived · preload"]
-    S3["대기: 비동기는 Scope·호출자 토큰으로,<br/>동기는 핸들 완료로<br/>sync-join · cancel-one<br/>scene-reset · sprite-cancel"]
-    S4["실패 검사<br/>throw-start · sync-throw · fail-retry<br/>fail-same · preload-fail"]
-    S5["결과 반환(Asset, GetSprite)<br/>sprite-share · sprite-name · disposed-read"]
+    S1["호출자 토큰 확인, Scope 선택,<br/>주소와 타입 검사"]
+    S2["리소스를 쓰거나 새로 만들어 로드 시작,<br/>Owners에 Scope 추가"]
+    S3["대기: 비동기는 Scope·호출자 토큰으로,<br/>동기는 핸들 완료로"]
+    S4["실패 검사"]
+    S5["결과 반환(Asset, GetSprite)"]
     F1["거부<br/>로드를 시작하지 않고<br/>리소스를 남기지 않는다"]
     F3["대기 취소<br/>호출자 토큰은 그 대기만,<br/>Scope 해제는 그 Scope의 대기자 모두"]
     F4["로드 실패<br/>목록에서 빠지고 핸들을 한 번 해제,<br/>대기자 모두 최초 예외,<br/>다음 요청은 새로 로드"]
     F5["해제된 리소스 읽기<br/>ObjectDisposedException"]
-    X["어느 단계에서든 매니저 종료<br/>남은 Scope를 모두 해제해 대기를 취소하고<br/>이후 로드는 거부한다<br/>shutdown"]
+    X["어느 단계에서든 매니저 종료<br/>남은 Scope를 모두 해제해 대기를 취소하고<br/>이후 로드는 거부한다"]
 
     S1 --> S2 --> S3 --> S4 --> S5
     S1 -.-> F1

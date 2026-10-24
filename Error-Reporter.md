@@ -26,7 +26,7 @@
 
 ## 오류는 아무 스레드에서 큐에 들어가고 메인 스레드의 Flush가 sink로 보낸다
 
-아래 그림은 오류 한 건이 발생해서 파일에 기록되기까지를 `ErrorReporter`, `Global`, `FileErrorSink` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 걸러지거나 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 그림은 오류 한 건이 발생해서 파일에 기록되기까지를 `ErrorReporter`, `Global`, `FileErrorSink` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 걸러지거나 실패했을 때의 결과다.
 
 ![오류는 아무 스레드에서 큐에 들어가고 메인 스레드의 Flush가 sink로 보낸다](images/error-reporter-1.svg)
 
@@ -34,7 +34,7 @@
 
 - 앱 시작의 `SubsystemRegistration` 시점에 `ErrorReporter.ResetStatics`가 상태를 비우고 로그 훅과 UniTask 훅을 다시 구독한다. 이때부터 sink 없이 오류를 큐에 받고, sink가 없으면 `Flush`는 큐를 비우고 횟수만 센다.
 - `Global.Init`이 `ErrorReporter.SetSinks`로 `FileErrorSink`를 지정한다. `SetSinks`는 추가가 아니라 교체다.
-- 지문 종류가 1000을 넘으면 새 지문은 `Overflow` 한 칸에서 센다(`fp-cap`).
+- 지문 종류가 1000을 넘으면 새 지문은 `Overflow` 한 칸에서 센다.
 - 제외된 sink의 실패는 다음 `Flush`에서 남은 sink로 전달된다.
 - `OnApplicationPause(true)`도 `Flush`한다. 모바일은 백그라운드에서 종료 콜백 없이 프로세스가 끝날 수 있다.
 
@@ -67,30 +67,7 @@ catch를 둘 수 있는 위치와 오류 보고 코드의 catch 목록은 [오�
 
 ## ErrorReporterTests가 집계, sink 격리, 보고 경계를 검사한다
 
-콘솔 테스트 `LifecycleTests`의 `ErrorReporterTests`는 제품의 `ErrorReport` 폴더 코드, `Global`, `ManagerHost`, `ErrorCollector`를 그대로 컴파일하고 Unity API만 스텁으로 바꿔 실행한다. 주요 시나리오는 다음과 같다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `aggregate` | `ErrorReporter: aggregate is split per inner with one event id and delivered once` | `AggregateException`을 내부 예외별로 나누고 같은 id로 한 번 전달하며 콘솔에는 한 번 쓴다 |
-| `cancel` | `ErrorReporter: cancellation that reaches the reporter is reported and null is ignored` | 보고 경계까지 온 취소는 보고하고 null은 무시한다 |
-| `recapture` | `ErrorReporter: own console writes are not recaptured while external Unity logs are` | 자신의 콘솔 출력은 다시 수집하지 않고 외부 로그는 수집한다. `LogError`의 지문은 호출 위치를 가리킨다 |
-| `unitask` | `ErrorReporter: unobserved UniTask exception is routed to the reporter` | UniTask 미관찰 예외가 보고된다 |
-| `fingerprint` | `ErrorReporter: hook fingerprints separate messages and source lines but not IL offsets` | 지문이 메시지와 줄을 구분하고 IL 오프셋은 무시한다 |
-| `repeat` | `ErrorReporter: repeated fingerprint is capped and the occurrence count stays visible` | 같은 지문의 반복 전달 제한과 발생 순번 |
-| `queue-cap` | `ErrorReporter: queue cap drops overflow and reports the dropped count` | 큐 상한을 넘은 이벤트를 버리고 개수를 보고한다 |
-| `fp-cap` | `ErrorReporter: distinct fingerprints beyond the cap share one bucket` | 지문 종류 상한 뒤 새 지문은 `Overflow` 한 칸에서 센다 |
-| `sink-fail` | `ErrorReporter: failing sink is removed without recursion and other sinks keep receiving` | 실패한 sink만 빠지고 실패가 순환하지 않는다 |
-| `update-flush` | `ErrorReporter: Global.Update flushes even when a manager update throws` | 매니저 갱신이 예외를 던져도 `Flush`가 실행된다 |
-| `shutdown-once` | `ErrorReporter: host shutdown errors are reported once` | 초기화 실패 정리와 종료 오류를 한 번만 보고한다 |
-| `init-cancel` | `ErrorReporter: initialization failure by cancellation exception reaches the caller` | 취소 예외로 인한 초기화 실패가 호출자에게 전달된다 |
-| `init-message` | `ErrorReporter: initialization failure by cancellation exception keeps its message` | 그 실패의 메시지가 보고에 남는다 |
-| `late-fail` | `ErrorReporter: manager failing after shutdown during initialization is reported once` | 초기화 중 종료 뒤 늦게 실패한 매니저 오류를 한 번 보고한다 |
-| `init-waiters` | `ErrorReporter: initialization failure is reported once with {waiters} readiness waiters` | 준비 대기자가 0명, 1명, 3명일 때 모두 초기화 실패를 한 번만 보고한다 |
-| `sinks-once` | `ErrorReporter: recreated or duplicate Global does not duplicate sinks` | `Global` 재생성과 중복 인스턴스에서 sink가 겹치지 않는다 |
-| `rotate` | `FileErrorSink: rotates once at the size cap` | 크기 상한에서 파일을 한 번 회전한다 |
-| `transient` | `FileErrorSink: keeps working after a transient IO failure` | 일시적 파일 잠금 뒤 복구하고 버린 묶음 수를 남긴다 |
-
-Unity 테스트에는 `ErrorReporter` 전용 테스트가 없다. `ProjectTSamplePlayModeTests.P0FeatureSample`은 `scene` 검사 그룹의 의도한 전환 실패(겹친 요청, 진입 실패)가 `Global.LogException`으로 예외 로그를 남기는지 `LogAssert.Expect`로 확인하고, `console` 검사 그룹이 그 밖의 Error·Exception 로그가 없는지 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 보고 진입, 반복 제한, 종료 보고는 각각 한 함수에 있다
 

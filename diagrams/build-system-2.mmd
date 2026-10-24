@@ -1,16 +1,16 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    A1["Firebase 프로필, 빌더 활성화<br/>settings"]
-    A2["CleanPlayerContent, BuildPlayerContent<br/>content"]
-    A3["번들 업로드, 모든 파일 완료까지 대기<br/>upload-wait · upload-fail"]
-    A4["플랫폼별 플레이어 빌드<br/>player-fail"]
-    A5["PostBuild, 로컬 번들 폴더 삭제<br/>success"]
-    A6["Exit(0), Jenkins가 로그와 산출물 보관<br/>exit-once"]
+    A1["Firebase 프로필, 빌더 활성화"]
+    A2["CleanPlayerContent, BuildPlayerContent"]
+    A3["번들 업로드, 모든 파일 완료까지 대기"]
+    A4["플랫폼별 플레이어 빌드"]
+    A5["PostBuild, 로컬 번들 폴더 삭제"]
+    A6["Exit(0), Jenkins가 로그와 산출물 보관"]
     G1["설정 에셋, 프로필, 빌더 없음<br/>콘텐츠 빌드 전에 Exit(1)"]
     G2["빌드 예외나 결과 Error<br/>업로드 전에 Exit(1)"]
     G3["업로드 실패<br/>원래 예외로 Exit(1), 빌드와 삭제 안 함"]
     G4["예외나 Succeeded가 아닌 결과<br/>Exit(1), 로컬 번들은 남음"]
-    X["어느 단계든 Exit(1)이면<br/>build.ps1이 1로 끝나고 Jenkins는 로그만 보관<br/>exit-once"]
+    X["어느 단계든 Exit(1)이면<br/>build.ps1이 1로 끝나고 Jenkins는 로그만 보관"]
 
     A1 --> A2 --> A3 --> A4 --> A5 --> A6
     A1 -.-> G1

@@ -34,7 +34,7 @@
 
 ## 2D 재생은 검사, 클립 로드, 채널 페이드 교체 순서로 진행하고 공간 음원은 대여부터 반납까지 슬롯이 추적한다
 
-아래 그림은 `SoundManager` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패하거나 중단됐을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 그림은 `SoundManager` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패하거나 중단됐을 때의 결과다.
 
 첫 그림은 2D 채널의 `PlayFade`다. 점선 테두리 상자는 페이드아웃과 페이드인 어느 단계에서든 일어나는 취소다.
 
@@ -47,10 +47,10 @@
 그림에 담지 않은 조건은 다음과 같다.
 
 - `Play`는 첫 그림에서 페이드 단계 없이 채널의 페이드를 취소하고 바로 재생한다. `fadeTime`이 0 이하인 `PlayFade`도 같다. 클립이 null이면 기존 페이드를 건드리지 않는다.
-- BGM 페이드는 수명 토큰에만 연결되므로 씬 Scope가 바뀌어도 이어진다(`bgm-fade`). 매니저가 종료되면 모든 페이드가 취소된다.
+- BGM 페이드는 수명 토큰에만 연결되므로 씬 Scope가 바뀌어도 이어진다. 매니저가 종료되면 모든 페이드가 취소된다.
 - 클립 로드가 실패하면 `ResourceManager`의 예외가 호출자에게 전파된다.
 - 완료 검사는 앱 일시정지, `AudioListener.pause`, 재생을 시작한 프레임, 로딩 중이거나 언로드된 클립을 끝났다고 판정하지 않는다. 진행 중인 공간 음원이 없으면 주기를 세지 않는다.
-- `Clear`는 공간 음원을 반납하고 채널을 정지한 뒤 BGM Scope를 해제하며, 볼륨 설정과 공간 음원 풀은 남긴다(`clear-order`, `clear-throw`).
+- `Clear`는 공간 음원을 반납하고 채널을 정지한 뒤 BGM Scope를 해제하며, 볼륨 설정과 공간 음원 풀은 남긴다.
 
 ## 호출자는 경로나 클립으로 재생을 요청하고 공간 음원은 결과만 받는다
 
@@ -82,51 +82,7 @@
 
 ## SoundTests가 채널 페이드, 공간 음원 풀, 씬 교체 정리를 검사한다
 
-콘솔 테스트 `SoundTests`는 제품의 `SoundManager`, `PoolManager`, `ManagerBase`, 풀 클래스, `ResourceScope`, `ErrorCollector`, `UIClickSound`를 그대로 컴파일하고, Unity 오디오 타입과 리소스 로더, `Global`을 가짜로 바꿔 실행한다. `UniTask.Yield`는 수동 프레임 스케줄러에 연결해 페이드의 프레임별 상태를 검사한다. 주요 시나리오는 다음과 같다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `canceled` | `Canceled lifetime rejects cached direct and path playback` | 수명 토큰이 취소되면 경로와 클립 재생을 모두 거부한다 |
-| `stopped-ignore` | `Stopped manager ignores invalid arguments` | 종료된 매니저는 잘못된 인자도 예외 없이 무시한다 |
-| `invalid` | `Invalid requests preserve an existing fade` | 유한하지 않은 `fadeTime`은 로드 전에 거부되고, 잘못된 요청이 진행 중인 페이드를 바꾸지 않는다 |
-| `pitch` | `2D and 3D playback apply one pitch policy` | 2D와 3D가 같은 pitch 검증을 쓴다 |
-| `clip-scope` | `BGM clips use the sound scope while other channels use the scene scope` | BGM 클립은 사운드 Scope에, 나머지는 씬 Scope에 로드한다 |
-| `channel-local` | `Fade replacement is channel-local` | 한 채널의 페이드 교체가 다른 채널의 페이드를 끊지 않는다 |
-| `keep-gain` | `Same-channel fade replacement preserves current gain` | 같은 채널의 새 페이드가 현재 배율에서 시작한다 |
-| `unscaled` | `Fade advances with unscaled time` | 페이드가 `timeScale`과 무관하게 진행한다 |
-| `same-bgm` | `Same BGM keeps playing until StopBgm` | 같은 BGM을 `Play`하면 이어서 재생하고, `StopBgm` 뒤에는 처음부터 재생한다 |
-| `volume` | `Volume and mute changes survive fades and clear` | 볼륨과 음소거가 페이드와 `Clear` 뒤에도 유지된다 |
-| `latest` | `Latest direct play wins over an in-flight fade` | 페이드 중 들어온 `Play`가 이기고 끝난 페이드가 이전 곡을 되살리지 않는다 |
-| `stop-cancel` | `Stop and clear prevent pending fades from resuming` | `StopBgm`과 `Clear`가 진행 중인 페이드를 다시 재생하지 못하게 한다 |
-| `scene-fade` | `Scene replacement cancels pending FX and UI fades with a shared live clip` | 씬 Scope 교체가 대기 중인 FX·UI 페이드를 취소한다 |
-| `scene-restore` | `Scene replacement restores a started fade without restarting playback` | 이미 시작한 페이드는 재생을 다시 시작하지 않고 배율만 되돌린다 |
-| `released-clip` | `A scene clip released during fade-out is not played` | 페이드아웃 중 해제된 씬 클립은 재생하지 않는다 |
-| `new-scene-fade` | `A new scene fade survives the old fade completion` | 이전 페이드의 마무리가 새 씬의 페이드를 덮지 않는다 |
-| `bgm-fade` | `BGM fade continues across scene replacement` | BGM 페이드는 씬 Scope 교체 뒤에도 이어진다 |
-| `prewarm` | `Spatial voices are prewarmed reset and reused` | 초기화 때 음원을 미리 만들고, 반납한 음원을 초기화해 다시 쓴다 |
-| `pool-isolation` | `Sound pool scope release preserves unrelated pools` | 사운드 풀 Scope 해제가 다른 풀을 지우지 않는다 |
-| `stopped-spatial` | `Stopped manager rejects spatial playback` | 종료된 매니저는 로드 없이 `PlayAt`에 false를 반환한다 |
-| `spatial-invalid` | `Spatial validation rejects invalid requests before loading` | 잘못된 위치·거리는 로드 전에 거부되고, 범위 밖 볼륨은 자른다 |
-| `volume-policy` | `2D settings and 3D playback apply one volume policy` | 2D 볼륨 설정과 3D 재생이 같은 볼륨 검증을 쓴다 |
-| `reclaim` | `Full spatial pool reclaims completed voices before loading` | 가득 찬 풀은 로드 전에 끝난 음원을 회수한다 |
-| `reclaim-pause` | `Capacity reclamation honors listener and app pause` | 일시정지 중에는 가득 찬 풀도 음원을 회수하지 않는다 |
-| `pool-clear` | `External pool clear is detected and playback recovers` | 외부에서 풀을 비운 뒤 재생이 새 대여로 복구된다 |
-| `deferred-clear` | `Deferred pool destruction is repaired by same-frame playback` | 파괴가 지연된 같은 프레임에도 재생이 복구된다 |
-| `capacity` | `Spatial capacity rejects before resource loading` | 빈 슬롯이 없으면 클립을 로드하기 전에 거부한다 |
-| `spatial-volume` | `Spatial volume follows master and FX without fade gain` | 공간 음원 볼륨에 Master와 FX 카테고리만 적용한다 |
-| `polling` | `Spatial polling uses unscaled intervals and skips inactive periods` | 완료 검사는 unscaled 0.1초 주기이고 음원이 없을 때는 세지 않는다 |
-| `completion` | `Spatial completion respects frame load and pause state` | 시작 프레임, 로딩 중인 클립, 일시정지 중에는 끝났다고 판정하지 않는다 |
-| `long-frame` | `A long frame performs one spatial inspection without catch-up scans` | 긴 프레임 뒤에도 검사를 한 번만 한다 |
-| `scene-stop` | `scenes: only single transitions clear transient widgets and spatial sounds` | Single 전환에서만 공간 음원을 멈춘다. `LifecycleTests`의 `SceneTests`에 있다 |
-| `return-slot` | `Spatial return clears metadata and tolerates repeated stop` | 반납이 슬롯을 비우고, 거듭 멈춰도 반납이 한 번만 일어난다 |
-| `polling-reset` | `Stopping all voices resets the next polling interval` | 모두 멈추면 다음 검사 주기를 처음부터 센다 |
-| `clear-order` | `Clear stops playback before releasing its scope` | `Clear`가 재생을 멈춘 뒤 BGM Scope를 해제한다 |
-| `clear-throw` | `Clear detaches a scope even when release throws` | Scope 해제가 실패해도 `Clear`가 그 Scope를 떼어 낸다 |
-| `spatial-clear` | `Spatial clear stops before scope release` | `Clear`가 공간 음원을 멈춘 뒤 Scope를 해제한다 |
-| `failed-return` | `A failed return stays borrowed until shutdown without stopping remaining sound cleanup` | 반납에 실패한 음원은 종료 때까지 대여된 채 남고 나머지 정리는 계속된다 |
-| `destroy-order` | `Shutdown destroys pooled copies before the sound template` | 종료 때 풀의 복사본을 원본보다 먼저 파괴한다 |
-
-`UIClickSound`의 등록과 정리는 같은 프로젝트의 `UI registration is idempotent and disable preserves outsiders` 등 네 시나리오가, 에디터 도구 `UISoundTool`은 콘솔 테스트 `RefactoringTests/UISoundTool`과 Unity 테스트 `RefactoringProbeTests.UISoundToolPrefabEdits`가 검사한다. 실제 오디오 출력과 Unity의 파괴 프레임 순서는 테스트가 다루지 않는다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 공간 음원 재생과 반납은 각각 한 함수에 있다
 

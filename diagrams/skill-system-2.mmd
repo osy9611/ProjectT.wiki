@@ -1,16 +1,16 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    S1["요청 검사<br/>closed · block-tag"]
-    S2["CanActivate 판정<br/>blocked · cost"]
-    S3["Activate, Commit<br/>commit · cooldown-rate"]
-    S4["취소 태그, 발동 중 비활성화 확인<br/>cancel-after · deactivate-during"]
-    S5["활성 목록 추가, OnSkillActivated<br/>events · end-in-activate · tag-in-handler"]
-    S6["End·Cancel, OnEnd, OnSkillEnded<br/>cancel-once · reactivate · on-end"]
+    S1["요청 검사"]
+    S2["CanActivate 판정"]
+    S3["Activate, Commit"]
+    S4["취소 태그, 발동 중 비활성화 확인"]
+    S5["활성 목록 추가, OnSkillActivated"]
+    S6["End·Cancel, OnEnd, OnSkillEnded"]
     F1["무시<br/>쿨다운, 비용, 이벤트 없음"]
     F2["발동하지 않음<br/>쿨다운, 비용, 이벤트 없음"]
-    F3["예외 전파<br/>반납 전까지 Activating으로 남음<br/>activate-throw"]
+    F3["예외 전파<br/>반납 전까지 Activating으로 남음"]
     F4["Cancel하고 Idle<br/>쿨다운·비용은 소모, 이벤트 없음"]
-    X["어느 단계에서든 반납 요청<br/>호출 중이라 거부되고, 호출이 끝난 뒤 반납한다<br/>agent-reject · call-reject"]
+    X["어느 단계에서든 반납 요청<br/>호출 중이라 거부되고, 호출이 끝난 뒤 반납한다"]
 
     S1 --> S2 --> S3 --> S4 --> S5 --> S6
     S1 -.-> F1

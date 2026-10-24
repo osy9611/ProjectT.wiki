@@ -26,7 +26,7 @@ Actor는 MonoBehaviour 하나(`ComBaseActor`)다. 풀에서 대여한 뒤 공개
 
 ## 스폰은 검사, 초기화 보정, 진입, 활성화 순서로 진행하고 스폰 종료는 반납과 파괴가 맡는다
 
-아래 두 그림은 Actor 하나를 대여해 스폰하고 반납할 때까지를 `ComBaseActor` 코드의 호출 순서대로 그렸다. 첫 그림은 스폰, 둘째 그림은 비활성화와 스폰 종료다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 두 그림은 Actor 하나를 대여해 스폰하고 반납할 때까지를 `ComBaseActor` 코드의 호출 순서대로 그렸다. 첫 그림은 스폰, 둘째 그림은 비활성화와 스폰 종료다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
 ![스폰은 검사, 초기화 보정, 진입, 활성화 순서로 진행하고 스폰 종료는 반납과 파괴가 맡는다 1](images/actor-1.svg)
 
@@ -40,7 +40,7 @@ Actor는 MonoBehaviour 하나(`ComBaseActor`)다. 풀에서 대여한 뒤 공개
 - 비활성 계층에서 `Spawn()`하면 활성화 없이 `Entered`로 끝나고, 나중에 `OnEnable`이 활성화한다. 이 Actor를 반납하면 비활성화 단계 없이 스폰 종료를 실행한다.
 - 일반 비활성화와 스폰 종료의 비활성화는 입력 컨텍스트 분리, `onReset`, 활성 스킬 취소, `Disable` 순서다. 일반 비활성화의 콜백에서 재활성화하면 남은 단계를 건너뛰고 `Active`로 끝난다.
 - 스폰 종료는 상태와 관계없이 스폰 번호를 올린다. `None`, `EndFaulted`, `Destroyed`인 Actor는 그 뒤 아무것도 하지 않는다.
-- 씬이 정지하면 `PoolManager.ClearScope`가 그 씬 Scope 풀의 Actor를 반납한 뒤 파괴한다(`scene-stop`).
+- 씬이 정지하면 `PoolManager.ClearScope`가 그 씬 Scope 풀의 Actor를 반납한 뒤 파괴한다.
 
 단계별 세부와 상태 전이는 [초기화가 끝나지 않은 Actor는 Spawn이 다시 초기화한다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#초기화가-끝나지-않은-actor는-spawn이-다시-초기화한다), [비활성화는 입력을 먼저 분리하고 Disable을 마지막에 부른다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#비활성화는-입력을-먼저-분리하고-disable을-마지막에-부른다), [반납과 파괴는 같은 스폰 종료 경로를 지난다](https://github.com/osy9611/ProjectT/blob/main/Docs/actor-lifecycle.md#반납과-파괴는-같은-스폰-종료-경로를-지난다)를 따른다.
 
@@ -82,40 +82,7 @@ Actor는 MonoBehaviour 하나(`ComBaseActor`)다. 풀에서 대여한 뒤 공개
 
 ## ActorSpawnTests, ActorReturnTests, ActorInputTests, ActorSkillTests가 스폰과 스폰 종료의 실패 정리를 검사한다
 
-콘솔 테스트 `LifecycleTests`의 `ActorSpawnTests`, `ActorReturnTests`, `ActorInputTests`, `ActorSkillTests`는 제품의 `ComBaseActor`, `PoolManager`, `InputManager`, `Controller`, 스킬 시스템(`AbilitySystem`)을 그대로 컴파일하고 Unity 메시지를 테스트가 직접 보내 실행한다. 이름 앞의 `actor:`와 `actor skill:`은 출력에 붙는 접두어다. 주요 시나리오는 다음과 같다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `first-borrow` | `actor: first borrow enters immediately at spawn after awake and enable` | 첫 대여는 `Awake`와 `OnEnable` 뒤 `Spawn()`에서 바로 진입한다 |
-| `spawn-twice` | `actor: reborrow enters immediately on spawn and rejects spawning twice` | 재대여도 `Spawn()`에서 바로 진입하고, 두 번째 `Spawn()`은 거부된다 |
-| `base-awake` | `actor: derived awake without base call is completed at spawn` | `base.Awake()`를 빠뜨린 Actor를 `Spawn()`이 한 번 초기화한 뒤 진입한다 |
-| `init-retry` | `actor: init failure is retried by spawn and a failed retry propagates without entering or releasing` | `OnInit` 실패는 `Spawn()`이 다시 시도하고, 다시 실패하면 진입·스폰 종료 없이 전파한다 |
-| `enter-fail` | `actor: enter failure is released once on return and the next spawn enters again` | 진입 실패한 스폰은 반납 때 한 번 정리되고 다음 스폰은 다시 진입한다 |
-| `enter-enable` | `actor: enter failure cannot activate on a later enable` | 진입 실패한 Actor는 나중의 `OnEnable`로 활성화되지 않는다 |
-| `inactive-spawn` | `actor: spawn while inactive enters without activation and a later enable activates` | 비활성 상태의 `Spawn()`은 활성화 없이 진입하고, 나중의 `OnEnable`이 활성화한다 |
-| `enable-fail` | `actor: enable hook failure is cleaned up by the next disable` | `Enable` 실패는 격리하지 않고 다음 비활성화가 정리한다 |
-| `tick-order` | `actor skill: skill tick runs before the update hook and a tick that deactivates skips it` | 스킬 틱이 `OnUpdate`보다 먼저 오고, 틱 중 비활성화되면 `OnUpdate`를 건너뛴다 |
-| `plain-disable` | `actor: plain disable keeps the spawn until the pool return` | 일반 비활성화는 반납 전까지 스폰을 유지한다 |
-| `disable-fail` | `actor: input reset failure on plain disable detaches every context, propagates unchanged, skips the disable hook and quarantines until destruction releases once` | 일반 비활성화의 `onReset` 실패는 모든 컨텍스트를 분리하고 그대로 전파되며, Actor는 파괴가 한 번 정리할 때까지 격리된다 |
-| `return-reject` | `actor: returning during a spawn transition is rejected and keeps the object borrowed` | 스폰 전환 중 반납은 거부되고 객체는 대여된 채 남는다 |
-| `call-reject` | `actor skill: returning from a skill, effect or status callback is rejected, keeps the spawn and a return after the call releases once` | 스킬·효과·Status 콜백 안의 반납은 거부되고, 호출 뒤 반납은 한 번 정리한다 |
-| `release-once` | `actor: release hook runs once after disable on destruction and pool return` | 반납과 파괴 모두 `Disable` 뒤 `OnRelease`를 한 번 부른다 |
-| `module-order` | `actor skill: a stat effect raises the stat, pool return removes its modifier in the agent release before the status is cleared and a respawn starts clean` | 반납은 `Status`를 비우기 전에 `SkillAgent` 해제에서 수정자를 제거한다 |
-| `end-fail` | `actor: release hook failure during return propagates unchanged after ending the spawn and dispose destroys without releasing again` | 반납 중 `OnRelease` 실패는 그대로 전파되고, 풀 정리는 다시 정리하지 않고 파괴한다 |
-| `reborrow` | `actor: reborrow does not keep the previous spawn state after the release hook` | 재대여한 Actor에 이전 스폰의 상태가 남지 않는다 |
-| `destroy` | `actor: destroy detaches contexts once and keeps the shared controller for other actors` | 파괴는 컨텍스트를 한 번 분리하고 다른 Actor가 쓰는 Controller는 남긴다 |
-| `scene-stop` | `actor: scene scope pooled actor is released and stops input and updates right after scene stop` | 씬 Scope 풀의 Actor는 씬 정지 직후 정리되어 입력과 Update를 받지 않는다 |
-| `destroy-fail` | `actor: disable hook failure during destruction propagates unchanged, skips the release hook and still unregisters input` | 파괴 중 `Disable` 실패는 그대로 전파되고 `OnRelease`는 건너뛰지만 입력 등록은 해제된다 |
-| `nested-disable` | `actor: a nested disable from an input reset reenable keeps returns rejected for the rest of the outer disable` | `onReset`의 재활성화 뒤 중첩 비활성화가 끝나도 바깥 비활성화 동안 반납 거부가 유지된다 |
-| `any-order` | `actor: scene pool cleanup, return and destruction in any order release the actor once` | 씬 풀 정리, 반납, 파괴가 어떤 순서로 와도 한 번만 정리한다 |
-| `per-spawn-input` | `actor: per-spawn contexts registered in enter and released in release do not accumulate across reborrows` | `OnEnter`에서 등록하고 `OnRelease`에서 해제한 컨텍스트는 재대여에 누적되지 않는다 |
-| `shared-input` | `actor: one input context cannot be registered by two actors until the first unregisters or is destroyed` | 한 컨텍스트를 두 Actor가 등록할 수 없다 |
-| `input-shutdown` | `actor: input shutdown detaches contexts and later actor cleanup does not query the stopped manager` | `InputManager`가 먼저 종료되어도 뒤이은 스폰 종료와 파괴는 종료된 매니저를 조회하지 않는다 |
-| `serial` | `actor: spawn serial changes on every spawn start and end, on destruction and on destruction without a spawn` | 스폰 번호가 스폰 시작과 모든 스폰 종료, 스폰 없는 파괴에서도 오른다 |
-
-틱과 `OnUpdate`의 실패가 Actor를 `Active`로 두는 분기(그림의 틱·`OnUpdate` 실패 상자)를 직접 검사하는 시나리오는 아직 없다.
-
-Unity에서는 `ProjectTSamplePlayModeTests.P0FeatureSample`의 `actor` 검사 그룹이 실제 씬에서 스폰, 비활성화와 재활성화, Respawn, 반납, 반납 뒤 재사용과 입력 컨텍스트 등록 수를 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 진입, 반납 거부, 스폰 종료는 ComBaseActor의 세 함수에 있다
 

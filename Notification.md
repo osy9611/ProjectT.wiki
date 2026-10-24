@@ -25,7 +25,7 @@
 
 ## 구독은 검사 뒤 목록 끝에 붙고 통지는 스냅샷을 순회한다
 
-아래 두 그림은 `Subscribe`와 `Publish`를 `NotificationManager` 코드의 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 갈라졌을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같다.
+아래 두 그림은 `Subscribe`와 `Publish`를 `NotificationManager` 코드의 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 갈라졌을 때의 결과다.
 
 ![구독은 검사 뒤 목록 끝에 붙고 통지는 스냅샷을 순회한다 1](images/notification-1.svg)
 
@@ -60,25 +60,7 @@
 
 ## NotificationTests가 구독 거부, 스냅샷 순회, 통지 중 취소와 종료를 검사한다
 
-콘솔 테스트 `NotificationTests`는 제품의 `NotificationManager`, `NotificationId`와 실제 `Global`, `ManagerHost`, `ManagerBase`를 그대로 컴파일하고, 취소 토큰과 작업 스레드는 실제 .NET 구현으로 실행한다. 시나리오는 다음과 같다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `lifecycle` | `ready lifecycle gates new operations and shutdown clears subscriptions` | Ready 전과 종료 뒤에는 `InvalidOperationException`, 수명 토큰 취소 뒤에는 `OperationCanceledException`으로 새 구독과 통지를 거부한다 |
-| `order` | `listeners run in registration order` | 리스너가 등록 순서대로 호출된다 |
-| `duplicate` | `duplicate subscribe preserves the original lifetime and position` | 같은 리스너의 중복 구독은 원래 소유자와 순서를 바꾸지 않고, 원래 소유자가 취소되면 해제된다 |
-| `renew` | `a canceled owner's listener can be renewed with a new lifetime` | 소유자가 취소된 리스너는 새 토큰으로 한 번만 다시 등록되고 새 소유자를 따른다 |
-| `snapshot` | `publish mutation uses a stable listener snapshot` | 통지 중 추가한 구독은 이번 통지에 끼지 않고 다음 통지부터 받는다 |
-| `owner-cancel` | `owner cancellation suppresses callbacks remaining in a snapshot` | 통지 중 소유자가 취소되면 스냅샷에 남은 그 리스너를 호출하지 않는다 |
-| `worker-cancel` | `worker-thread owner cancellation completes without deadlock` | 통지 중 작업 스레드에서 소유자를 취소해도 교착 없이 끝나고 남은 리스너를 호출하지 않는다 |
-| `lifetime-cancel` | `manager lifetime cancellation suppresses callbacks remaining in a snapshot` | 통지 중 수명 토큰이 취소되면 남은 리스너를 호출하지 않는다 |
-| `shutdown` | `shutdown during publish suppresses remaining callbacks` | 통지 중 매니저가 종료되면 남은 리스너를 호출하지 않는다 |
-| `recursive` | `recursive publish is isolated and deterministic` | 리스너 안의 재귀 통지가 바깥 순회를 깨지 않는다 |
-| `exception` | `listener exceptions escape exactly once` | 리스너 예외가 감싸지지 않고 한 번 전파되며 남은 리스너는 호출되지 않는다 |
-| `args` | `invalid identifiers, listeners, and owners are rejected before mutation` | 잘못된 id, null 리스너, 이미 취소된 소유자를 목록을 바꾸기 전에 거부한다 |
-| `isolation` | `notification identifiers remain isolated` | 다른 id의 통지는 리스너에 전달되지 않는다 |
-
-종료 때 `OnShutdown`이 목록을 비우는 단계 자체는 테스트 없음이다. 종료 뒤 거부는 `lifecycle`이 확인한다. Unity에서는 `ProjectTSamplePlayModeTests.P0FeatureSample`의 `input` 검사 그룹이 실제 장치 전환, 분실, 복구에서 입력 장치 통지 세 개가 구독자에게 전달되는지 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 구독과 통지는 NotificationManager의 두 함수에 있다
 

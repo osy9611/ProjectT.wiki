@@ -50,7 +50,7 @@ Project T의 생성 과정은 다음과 같다.
 
 ## 생성은 검사를 모두 통과해야 쓰고 로드는 끝까지 성공해야 교체한다
 
-아래 세 그림은 `Program`, `TableGenerator`, `LocalizeGenerator`, `DataManager` 코드의 실행 순서대로 그렸다. 첫 그림은 `TableGenerate`, 둘째 그림은 `Local`, 셋째 그림은 실행 중 `DataManager`의 로드다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 세 그림은 `Program`, `TableGenerator`, `LocalizeGenerator`, `DataManager` 코드의 실행 순서대로 그렸다. 첫 그림은 `TableGenerate`, 둘째 그림은 `Local`, 셋째 그림은 실행 중 `DataManager`의 로드다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
 ![생성은 검사를 모두 통과해야 쓰고 로드는 끝까지 성공해야 교체한다 1](images/tablegenerator-1.svg)
 
@@ -94,25 +94,7 @@ Project T의 생성 과정은 다음과 같다.
 
 ## TableGeneratorTests가 생성 코드의 삽입, 인덱스 교체, 참조 연결을 검사한다
 
-콘솔 테스트 `Tools/RefactoringTests/run-table-generator.ps1`은 `TableGeneratorTests.cs`를 생성기 exe에 참조로 걸어 컴파일하고 실행한다. 테스트는 저장소 `DesignTable/Data`의 XML을 엑셀 변환 없이 읽고 합성 테이블을 더해 테이블 클래스를 생성한 뒤, `DataMgr.dll`로 컴파일하고 bytes를 내보내 생성 코드를 실행한다. 시나리오 이름은 테스트의 `Check` 메시지다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `read` | 이름 없음 (`Check(!generator.Diagnostics.HasError, ...)`) | 저장소의 XML이 진단 오류 없이 읽힌다 |
-| `unchanged` | `unchanged generation must not rewrite files` | 같은 입력으로 다시 생성하면 파일 수정 시각이 바뀌지 않는다 |
-| `compile` | `PASS` 줄의 `generated code compiled` | 저장소 테이블과 합성 테이블의 생성 코드가 컴파일된다 |
-| `wide-key` | `known nested generic compilation failure` | PK가 7개와 9개인 테이블의 생성 코드가 CS1003·CS0305로 실패하는 알려진 결함이 그대로다 |
-| `insert` | `single PK insert`, `duplicate Insert must return false without mutation`, `missing PK returns null` | `Insert`는 중복이면 false를 반환하고 행과 인덱스를 바꾸지 않으며, 없는 키의 `Get`은 null이다 |
-| `initialize` | `duplicate Initialize`, `failed Initialize preserves index`, `successful Initialize rebuilds index with same objects` | `Initialize`는 PK 중복에 예외를 던지고 기존 인덱스를 남기며, 성공하면 같은 행 객체로 인덱스를 새로 만든다 |
-| `null-key` | `null string Insert`, `null string Get`, `null string Initialize`, `null Initialize preserves index` | 문자열 PK가 null이면 `Insert`·`Get`은 `ArgumentNullException`을, `Initialize`는 `InvalidOperationException`을 던지고 기존 인덱스를 남긴다 |
-| `list` | `composite PK/list key and insertion order`, `missing list returns null`, `null list key`, `duplicate Insert preserves list`, `list duplicate Initialize`, `failed Initialize preserves both indexes`, `Initialize rebuilds list in row order`, `list rule without selected keys emits no index` | 목록 인덱스가 행 순서를 지키고, 실패한 `Initialize`가 두 인덱스를 모두 남기며, 목록 키를 고르지 않으면 목록 인덱스를 만들지 않는다 |
-| `ref` | `reference link and -1 sentinel`, `reference fields are not serialized`, `missing reference` | 참조가 연결되고 -1은 참조 없음이며, 참조 필드는 직렬화되지 않고, 대상이 없으면 예외를 던진다 |
-| `layout` | `explicit non-positional ProtoMember tags`, `Infos ProtoMember tag`, `full constructor parameter order` | protobuf 태그가 `FieldNo`대로 붙고 생성자 인자가 컬럼 순서를 따른다 |
-| `zero-key` | `zero PK Insert keeps existing append behavior`, `zero PK duplicate default key` | PK가 없는 테이블의 생성 코드는 `Insert`가 계속 행을 붙이고 `Initialize`가 예외를 던진다. 검사 단계는 이런 테이블을 거부한다 |
-| `round-trip` | `user_character protobuf round trip`, `user_character lookup after deserialize` 등 테이블마다 `{테이블} protobuf round trip`, `{테이블} lookup after deserialize` | 내보낸 bytes를 역직렬화하고 `Initialize`한 결과가 행 수와 바이트가 같고, 모든 행을 PK로 다시 찾을 수 있다 |
-| 테스트 없음 | 없음 | 명령 해석과 종료 코드, 엑셀 변환, `TableValidator`의 스키마·PK 중복 검사, DLL 배치, `Local` 명령 전체, `DataManager`의 로드는 콘솔 테스트가 다루지 않는다 |
-
-`run-table-generator.ps1`은 `Tools/run-tests.ps1`에 포함되지 않으므로 생성기를 바꿀 때 따로 실행한다. `-PeerBytesPath`를 주면 다른 생성기의 산출물과 바이트 단위로 비교한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 생성 순서, 인덱스 교체, 로드 교체는 각각 한 함수에 있다
 

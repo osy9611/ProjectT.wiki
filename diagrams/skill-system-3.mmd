@@ -1,18 +1,18 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    E1["ApplyEffect 요청 검사<br/>closed-apply · reapply"]
-    E2["Status, 피해 자원 확인<br/>no-status · no-resource"]
-    E3["수정자, 부여 태그, OnApply<br/>behavior · apply-fail"]
-    E4["등록, OnEffectApplied, 첫 실행<br/>instant · period"]
-    E5["틱마다 시간 진행, 주기 실행, 만료 판정<br/>catch-up · expire-order"]
-    E6["제거: OnRemove, 태그·수정자 회수, OnEffectRemoved<br/>remove · tag-overlap"]
-    E7["스폰 종료: SkillAgent 정리, Status 정리<br/>release-order · module-order"]
-    E8["다음 스폰은 빈 SkillAgent와 Status로 시작<br/>respawn"]
+    E1["ApplyEffect 요청 검사"]
+    E2["Status, 피해 자원 확인"]
+    E3["수정자, 부여 태그, OnApply"]
+    E4["등록, OnEffectApplied, 첫 실행"]
+    E5["틱마다 시간 진행, 주기 실행, 만료 판정"]
+    E6["제거: OnRemove, 태그·수정자 회수, OnEffectRemoved"]
+    E7["스폰 종료: SkillAgent 정리, Status 정리"]
+    E8["다음 스폰은 빈 SkillAgent와 Status로 시작"]
     G1["등록 닫힘<br/>InvalidOperationException"]
     G2["예외<br/>아무것도 바꾸지 않음"]
     G3["OnApply 실패<br/>등록되지 않음, 수정자·태그는 정리가 비움"]
-    G6["OnRemove 실패<br/>회수·이벤트 없이 전파<br/>expire-fail"]
-    G7["정리 콜백 실패<br/>EndFaulted, 파괴가 치움<br/>release-fail"]
+    G6["OnRemove 실패<br/>회수·이벤트 없이 전파"]
+    G7["정리 콜백 실패<br/>EndFaulted, 파괴가 치움"]
 
     E1 --> E2 --> E3 --> E4 --> E5 --> E6 --> E7 --> E8
     E1 -.-> G1

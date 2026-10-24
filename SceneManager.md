@@ -26,7 +26,7 @@
 
 ## Single 전환은 정지, 언로드, Scope 교체, 로드, 진입 순서로 진행한다
 
-아래 그림은 `TransitionAsync<T>`의 Single 전환을 `SceneManager` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 그림은 `TransitionAsync<T>`의 Single 전환을 `SceneManager` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
 ![Single 전환은 정지, 언로드, Scope 교체, 로드, 진입 순서로 진행한다](images/scenemanager-2.svg)
 
@@ -34,7 +34,7 @@
 
 - 요청 검사는 입력 차단보다 먼저 끝난다. 매니저가 Ready가 아니거나 전환 중이면, 또는 대상 타입·모드·테이블 키가 맞지 않으면 아무것도 바꾸지 않는다.
 - 실패한 분기도 마지막의 `ResetView`와 입력 허용은 거친다. 종료 중일 때만 건너뛴다.
-- 시작 씬처럼 이미 로드된 활성 씬을 첫 Single 전환의 대상으로 쓰면 언로드부터 로드까지 건너뛰고 현재 씬 Scope를 이어받는다(`bootstrap`).
+- 시작 씬처럼 이미 로드된 활성 씬을 첫 Single 전환의 대상으로 쓰면 언로드부터 로드까지 건너뛰고 현재 씬 Scope를 이어받는다.
 
 Additive 전환은 이전 씬 정지부터 미사용 에셋 정리까지 없이 자기 Scope를 새로 만들어 로드하고, 현재 주 씬은 바꾸지 않는다. `UnloadAdditiveAsync<T>`는 입력을 막은 채 그 씬을 정지하고 풀을 정리한 뒤, 한 프레임 뒤 언로드하고 Scope를 해제한다. 매니저 종료(`OnShutdown`)는 모든 씬을 정지하고 풀을 정리한다.
 
@@ -65,31 +65,7 @@ Additive 전환은 이전 씬 정지부터 미사용 에셋 정리까지 없이 
 
 ## SceneTests와 SceneContractTests가 전환 순서와 실패 정리를 검사한다
 
-콘솔 테스트 `LifecycleTests`의 `SceneTests`와 `SceneContractTests`는 제품의 `SceneManager`, `SceneBase`, `ResourceManager`, `PoolManager`를 그대로 컴파일하고, `SceneTransitionView`, UI·Sound·Data 매니저, Addressables와 Unity 씬 로드를 스텁으로 바꿔 실행한다. 주요 시나리오는 다음과 같다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `order` | `contract: show, initialize, prepare, hide, ready, input and completion are ordered` | 전환 화면 표시, 진입, 숨김, 활성화, 입력 허용, 완료 통지가 정해진 순서로 일어난다 |
-| `pool` | `scenes: single transition returns scene pool objects at stop before unload and scope disposal` | Single 전환이 언로드와 Scope 해제 전, 정지 직후에 씬 Scope 풀 객체를 반납한다 |
-| `stop-fail` | `scenes: stop failure and scene pool cleanup failure both reach the close boundary` | 정지 실패와 풀 정리 실패가 함께 씬 종료 경계로 전달된다 |
-| `widgets` | `scenes: only single transitions clear transient widgets and spatial sounds` | 임시 위젯과 공간 음원은 Single 전환에서만 정리한다 |
-| `sweep` | `scenes: scene resources released and sweep completed before next load` | 이전 씬 리소스 해제와 미사용 에셋 정리가 다음 씬 로드 전에 끝난다 |
-| `overlap` | `scenes: overlapping requests rejected; original transition remains intact` | 겹친 요청은 거부되고 진행 중인 전환은 그대로 끝난다 |
-| `bad-target` | `scenes: bad target does not stop active scene` | 잘못된 대상 요청이 현재 씬을 정지하지 않는다 |
-| `show-fail` | `contract: failed presentation does not stop primary and releases input lock` | 전환 화면 실패가 주 씬을 정지하지 않고 입력 차단을 푼다 |
-| `load-fail` | `scenes: native load failure leaves holding scene after old ownership is released` | 로드 실패 시 이전 소유는 해제되고 임시 씬이 남는다 |
-| `primary-fail` | `scenes: failed primary initialization stays tracked and next single recovers` | 진입에 실패한 주 씬은 등록된 채 남고 다음 Single 전환이 복구한다 |
-| `late-load` | `scenes: native load finishing after shutdown is unloaded without scene initialization` | 종료 뒤 늦게 끝난 로드는 씬을 초기화하지 않고 언로드된다 |
-| `late-enter` | `scenes: late OnEnter completion after shutdown cannot initialize or become active` | 종료 뒤 늦게 끝난 `OnEnter`는 씬을 활성화하지 못한다 |
-| `late-hide` | `contract: shutdown during presentation cannot activate after late hide` | 전환 화면 도중 종료되면 늦게 끝난 숨김 뒤에도 활성화하지 않는다 |
-| `canceled` | `scenes: completion reports shutdown cancellation as Canceled` | 콜백형 `Transition`이 종료로 인한 취소를 Canceled로 전달한다 |
-| `bootstrap` | `scenes: bootstrap binding retains local assets until first replacement` | 시작 씬을 재사용하면 첫 교체 전까지 현재 씬 Scope의 에셋이 남는다 |
-| `additive-dup` | `scenes: additive requires primary and rejects duplicate type` | Additive는 주 씬이 필요하고 같은 타입을 거부한다 |
-| `additive-scope` | `scenes: additive scope unloads independently and type can be loaded again` | Additive 씬은 자기 Scope와 함께 따로 언로드되고 다시 로드할 수 있다 |
-| `additive-fail` | `scenes: failed additive initialization unloads native scene and returns scope` | 진입에 실패한 Additive 씬은 언로드되고 Scope가 해제된다 |
-| `update` | `scenes: update reaches primary and additive only while active` | `OnUpdate`는 Active인 주 씬과 Additive 씬에만 전달된다 |
-
-Unity에서는 `ProjectTSamplePlayModeTests.P0FeatureSample`의 `scene` 검사 그룹이 실제 씬에서 Single·Additive 전환과 Additive 언로드, 앱 Scope Actor 유지와 씬 Scope Actor 해제, 겹친 요청 거부, 진입 실패 보고를 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 전환 단계, Scope 교체, 씬 정지는 각각 한 함수에 있다
 

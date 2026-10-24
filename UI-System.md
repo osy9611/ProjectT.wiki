@@ -33,7 +33,7 @@
 
 ## UI는 공유 생성, 등록, 표시 순서로 열리고 닫기와 정리는 해제 경로 하나를 지난다
 
-아래 두 그림은 UI 하나를 만들어 보이고 닫아 정리할 때까지를 `UIContainer` 코드의 호출 순서대로 그렸다. 첫 그림은 `CreateWidget`과 `CreateWidgetAsync`의 생성이고, 둘째 그림은 표시부터 닫기, 제거, 씬 전환 정리, 매니저 종료까지 정리 범위가 넓어지는 순서다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 두 그림은 UI 하나를 만들어 보이고 닫아 정리할 때까지를 `UIContainer` 코드의 호출 순서대로 그렸다. 첫 그림은 `CreateWidget`과 `CreateWidgetAsync`의 생성이고, 둘째 그림은 표시부터 닫기, 제거, 씬 전환 정리, 매니저 종료까지 정리 범위가 넓어지는 순서다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
 ![UI는 공유 생성, 등록, 표시 순서로 열리고 닫기와 정리는 해제 경로 하나를 지난다 1](images/ui-system-1.svg)
 
@@ -48,7 +48,7 @@
 
 그림에 담지 않은 조건은 다음과 같다.
 
-- Dynamic과 System의 `Show()`는 스택과 포커스를 바꾸지 않는다. 이미 보이는 UI를 다시 `Show()`하면 맨 앞으로만 옮기고 `OnShow`를 다시 부르지 않는다(`popup`).
+- Dynamic과 System의 `Show()`는 스택과 포커스를 바꾸지 않는다. 이미 보이는 UI를 다시 `Show()`하면 맨 앞으로만 옮기고 `OnShow`를 다시 부르지 않는다.
 - 정리 중이거나 종료된 컨테이너의 `Show()`는 예외다. 해제된 UI의 `Show()`도 예외다.
 - `Hide(false)`는 이전 Static UI를 복원하지 않고 스택에서 빼기만 한다. 아래 UI는 비활성으로 남고 포커스는 해제된다.
 - 제거, 씬 전환 정리, 종료, 생성 실패, 외부 `Destroy`는 모두 `ReleaseWidget` 하나를 지난다. 해제는 한 번만 실행되고, 해제된 UI의 `Hide()`는 아무것도 하지 않는다.
@@ -85,56 +85,7 @@
 
 ## UITests가 생성 공유, 스택 복원, 포커스, 정리 중 실패를 검사한다
 
-콘솔 테스트 `UITests`는 제품의 `UIManager`, `UIContainer`, `UIBase`, `UIDefine`, `ErrorCollector`를 그대로 컴파일하고, Unity 타입과 `Global`, 리소스 로드, 풀, 입력, HUD 타입을 스텁으로 바꿔 실행한다. 시나리오는 다음과 같다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `share` | `Concurrent callers share one initialized instance` | 같은 타입의 동시 요청은 한 번 로드하고 한 번 초기화한 같은 인스턴스를 받는다 |
-| `caller-cancel` | `Caller cancellation does not cancel shared creation` | 호출자 취소는 그 호출자의 대기만 끝내고 공유 생성은 계속된다 |
-| `clear-pending` | `Scene clear cancels pending creation and allows retry` | 씬 전환 정리가 진행 중 생성을 취소해 늦은 등록을 막고, 다시 요청할 수 있다 |
-| `lifetime` | `Manager lifetime cancels pending creation` | 수명 토큰이 취소되면 진행 중 생성이 취소되고 새 생성도 거부한다 |
-| `remove-pending` | `Removing pending UI cancels all waiters` | 생성 중인 UI를 제거하면 모든 대기자가 취소로 끝난다 |
-| `init-fail` | `Initialization failure rolls back and permits retry` | `OnEnter` 실패는 인스턴스를 파괴하고 등록하지 않으며, 다시 시도할 수 있다 |
-| `leave-fail` | `Cleanup failure after initialization failure still destroys the instance` | 초기화 실패 뒤 정리 콜백이 실패해도 인스턴스는 파괴된다 |
-| `wrong-type` | `Wrong generic type fails without replacing instance` | 다른 제네릭 타입 요청은 예외이고 등록된 인스턴스를 바꾸지 않는다 |
-| `inactive-root` | `Inactive prefab root is rejected before instantiation` | 비활성 프리팹 루트는 인스턴스를 만들기 전에 거절한다 |
-| `layer` | `Layer roots are drawn back to front and an undefined container type is rejected before instantiation` | 레이어 루트가 Static, HUD, Dynamic, System 순서이고, 정의되지 않은 분류는 생성 전에 거절한다 |
-| `sync-async` | `Sync creation during async creation is rejected` | 비동기 생성 중의 동기 요청은 거부된다 |
-| `sync-reentrant` | `Sync initialization can publish result to a reentrant async waiter` | 동기 생성의 `OnEnter`에서 들어온 비동기 요청이 그 결과를 받는다 |
-| `reentrant-clear` | `Reentrant scene clear during initialization cannot register late UI` | `OnEnter` 중의 씬 전환 정리는 그 UI의 등록을 막는다 |
-| `waiter-fail` | `Failure with a remaining caller is delivered without boundary report` | 대기자가 있으면 실패를 대기자에게만 전달하고 경계에서 보고하지 않는다 |
-| `orphan-fail` | `Failure after every caller cancels is reported once` | 대기자가 모두 취소한 뒤의 실패는 경계에서 한 번 보고한다 |
-| `orphan-cancel` | `Cancellation after every caller leaves is not reported` | 대기자가 모두 떠난 뒤의 취소는 보고하지 않는다 |
-| `hide-once` | `Hide then remove calls OnHide and OnLeave once` | `Hide()`와 제거를 반복해도 `OnHide`와 `OnLeave`는 한 번씩이다 |
-| `static-nav` | `Static navigation hides covered UI and re-shows it on restore` | 새 Static UI가 이전 UI를 가리고, 닫으면 이전 UI가 `OnShow`를 다시 받는다 |
-| `popup` | `Popup reopening raises depth without repeated initialization` | Dynamic UI를 다시 열면 맨 앞으로만 가고 `OnShow`를 다시 부르지 않는다 |
-| `onshow-open` | `Static opened during OnShow stays in front` | `OnShow`에서 연 Static UI가 맨 앞에 남는다 |
-| `onshow-reopen` | `Reopening previous static during OnShow keeps it visible` | `OnShow`에서 이전 Static UI를 다시 열면 그 UI가 보인다 |
-| `show-fail` | `Failed show stays open on top with consistent focus and can be hidden` | `OnShow` 실패 뒤에도 최상단에 열린 채 포커스가 맞고, `Hide()`로 닫힌다 |
-| `nested-show-fail` | `Failed outer Show after nested Show leaves only top visible` | 안쪽 `Show()` 뒤 바깥 `OnShow`가 실패해도 최상단만 보인다 |
-| `show-reconcile` | `Show failure still reconciles the stack` | `OnShow` 실패 예외가 전파되고 스택은 최상단 하나만 보이게 맞춰진다 |
-| `remove-restore` | `Removing current static restores and re-shows previous` | 현재 Static UI를 제거하면 이전 UI를 복원한다 |
-| `external-destroy` | `External destruction removes registry and runs cleanup once` | 외부 `Destroy`는 등록과 스택을 해제하고 정리 콜백을 한 번 부른다 |
-| `destroy-restore` | `External destruction of current static restores previous` | 현재 Static UI가 외부에서 파괴되면 이전 UI를 복원한다 |
-| `covered-destroy` | `Destroying covered static does not change current` | 가려진 Static UI가 파괴되어도 현재 UI는 그대로다 |
-| `restore-first` | `Previous screen is restored before release callbacks` | 해제되는 UI의 `OnHide`와 `OnLeave`보다 이전 UI 복원이 먼저다 |
-| `release-fail` | `Release callback failure propagates the first error after restoring previous` | 해제 콜백 실패는 이전 UI를 복원한 뒤 첫 예외를 전파한다 |
-| `restore-fail` | `Restore failure leaves the released UI detached and skips its callbacks` | 이전 UI 복원이 실패하면 해제된 UI는 분리된 채 남은 콜백을 건너뛴다 |
-| `scene-clear` | `Scene cleanup retains system and removes static history` | 씬 전환 정리는 System UI를 남기고 Static 이력을 지운다 |
-| `shutdown-fail` | `Shutdown destroys every UI despite callback errors` | 종료는 콜백이 실패해도 모든 UI를 파괴하고 `AggregateException`을 던진다 |
-| `focus` | `UI focus is reported only when the static stack top changes` | 포커스는 보이는 Static 최상단이 생기거나 없어질 때만 알린다 |
-| `stopping-focus` | `External destruction and shutdown do not report focus while stopping` | 종료 중에는 포커스 변화를 알리지 않는다 |
-| `selection` | `Pad selection follows the visible stack top and restores the last selection` | 패드 선택 대상이 보이는 최상단을 따라가고 마지막 선택을 복원한다 |
-| `focus-reset` | `UI changed by a focus reset callback keeps the newer focus and selection` | 포커스 콜백이 UI를 바꾸면 바뀐 쪽의 포커스와 선택이 남는다 |
-| `read-only` | `Stack view rejects external mutation` | 공개 스택 뷰는 외부 변경을 거부한다 |
-| `binding` | `Binding enum validation, required references, atomic registration, bounds, and creation rollback` | 바인딩 enum 검사, 필수 참조, 실패 뒤 재시도, 생성 롤백 |
-| `manager` | `UIManager delegates lifecycle to real container` | `UIManager`가 생성, 표시, 종료를 컨테이너에 맡긴다 |
-| `hud` | `HUD is placed under the HUD root, updated once per frame, and only returned by its actor` | HUD는 HUD 루트 아래에 붙고 프레임마다 갱신되며, 종료는 반납하지 않고 분리한다 |
-| `hud-reject` | `HUD prefab without the requested component is rejected before renting` | 요청한 컴포넌트가 없는 HUD 프리팹은 대여 전에 거절한다 |
-| `hud-scene` | `App scope actor keeps its HUD across scene clear and never returns another actor's HUD` | 씬 전환 정리는 HUD를 반납하지 않고, 한 Actor의 반납이 다른 Actor의 HUD에 닿지 않는다 |
-| `input` | 테스트 없음 | `SetInputAllowed`가 `CanvasGroup`의 상호작용과 레이캐스트를 막는다 |
-
-Unity에서는 Unity Test Runner의 `ProjectTUIPlayModeTests.UIContainerStackAndNativeActivation`이 실제 `Destroy` 지연 뒤 이전 화면 복원, 중첩 `Show()` 실패, Unity 활성화 콜백 횟수를 확인한다. `ProjectTSamplePlayModeTests.P0FeatureSample`의 `ui` 검사 그룹은 실제 씬에서 Static 이동과 복원, 포커스 중 게임 입력 차단, Dynamic과 System 표시, 비동기 생성 공유, `ClearTransientWidgets`와 `RemoveWidget`을 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 생성 공유, 표시, 해제는 UIContainer의 세 함수에 있다
 

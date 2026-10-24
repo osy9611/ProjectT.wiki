@@ -1,16 +1,16 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    E1["Show(): 맨 앞으로, Static이면 스택·포커스 갱신<br/>static-nav · focus · selection"]
-    E2["OnShow, 표시된 UI<br/>onshow-open · onshow-reopen · popup"]
-    E3["Hide()<br/>스택에서 빼고 이전 Static 복원, OnHide<br/>hide-once · static-nav · focus"]
-    E4["RemoveWidget·외부 Destroy<br/>생성 취소, 등록·스택 해제, 이전 UI 복원<br/>remove-restore · external-destroy<br/>destroy-restore · covered-destroy"]
-    E5["해제 콜백 OnHide, OnLeave<br/>restore-first"]
-    E6["ClearTransientWidgets(씬 전환)<br/>생성 모두 취소, System 밖 UI 제거, HUD 유지<br/>scene-clear · hud-scene"]
-    E7["매니저 종료<br/>HUD 분리, 모든 UI 제거, 복원 없음<br/>manager · stopping-focus · hud"]
+    E1["Show(): 맨 앞으로, Static이면 스택·포커스 갱신"]
+    E2["OnShow, 표시된 UI"]
+    E3["Hide()<br/>스택에서 빼고 이전 Static 복원, OnHide"]
+    E4["RemoveWidget·외부 Destroy<br/>생성 취소, 등록·스택 해제, 이전 UI 복원"]
+    E5["해제 콜백 OnHide, OnLeave"]
+    E6["ClearTransientWidgets(씬 전환)<br/>생성 모두 취소, System 밖 UI 제거, HUD 유지"]
+    E7["매니저 종료<br/>HUD 분리, 모든 UI 제거, 복원 없음"]
     E8["정지<br/>새 생성과 표시를 거부"]
-    G2["OnShow 실패<br/>최상단에 열린 채 예외 전파<br/>show-fail · nested-show-fail · show-reconcile"]
-    G5["해제 콜백·복원 실패<br/>등록·스택에서 빠진 채 첫 예외 전파<br/>release-fail · restore-fail"]
-    G7["정리 중 콜백 실패<br/>나머지 UI를 파괴한 뒤 AggregateException<br/>shutdown-fail"]
+    G2["OnShow 실패<br/>최상단에 열린 채 예외 전파"]
+    G5["해제 콜백·복원 실패<br/>등록·스택에서 빠진 채 첫 예외 전파"]
+    G7["정리 중 콜백 실패<br/>나머지 UI를 파괴한 뒤 AggregateException"]
 
     E1 --> E2 --> E3 --> E4 --> E5 --> E6 --> E7 --> E8
     E2 -.-> G2

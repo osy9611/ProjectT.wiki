@@ -1,18 +1,18 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    S1["요청 검사<br/>overlap · bad-target"]
-    S2["입력 차단, 전환 화면 표시<br/>show-fail"]
-    S3["이전 씬 정지, 씬 풀 정리<br/>pool · stop-fail"]
-    S4["임시 위젯, 공간 음원 정리<br/>widgets"]
-    S5["언로드, Scope 교체, 에셋 정리<br/>sweep"]
-    S6["새 씬 로드<br/>load-fail"]
-    S7["진입, 화면 숨김, 활성화<br/>primary-fail"]
-    S8["입력 허용, 완료<br/>order"]
+    S1["요청 검사"]
+    S2["입력 차단, 전환 화면 표시"]
+    S3["이전 씬 정지, 씬 풀 정리"]
+    S4["임시 위젯, 공간 음원 정리"]
+    S5["언로드, Scope 교체, 에셋 정리"]
+    S6["새 씬 로드"]
+    S7["진입, 화면 숨김, 활성화"]
+    S8["입력 허용, 완료"]
     F1["거부<br/>현재 씬은 그대로"]
     F2["전환 화면 실패<br/>이전 씬 유지, 입력 허용"]
     F6["네이티브 로드 실패<br/>빈 Scope로 교체 후 예외"]
     F7["진입·활성화 실패<br/>새 씬 정지, 다음 전환이 복구"]
-    X["어느 단계에서든 매니저 종료<br/>취소로 끝나고 새 Scope와 언로드를 시작하지 않는다<br/>late-load · late-enter · late-hide · canceled"]
+    X["어느 단계에서든 매니저 종료<br/>취소로 끝나고 새 Scope와 언로드를 시작하지 않는다"]
 
     S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8
     S1 -.-> F1

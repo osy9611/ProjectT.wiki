@@ -1,9 +1,9 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    S1["id, 리스너, 작업 허용, 소유자 토큰 검사<br/>args · lifecycle"]
-    S2["같은 id에서 소유자가 취소된 구독 제거<br/>renew"]
-    S3["같은 리스너가 남아 있는지 확인<br/>duplicate"]
-    S4["목록 끝에 추가<br/>order · isolation"]
+    S1["id, 리스너, 작업 허용, 소유자 토큰 검사"]
+    S2["같은 id에서 소유자가 취소된 구독 제거"]
+    S3["같은 리스너가 남아 있는지 확인"]
+    S4["목록 끝에 추가"]
     F1["거부<br/>예외를 던지고<br/>목록은 그대로"]
     F3["무시<br/>원래 소유자와<br/>순서 유지"]
 

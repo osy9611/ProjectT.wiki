@@ -25,7 +25,7 @@
 
 ## 대여는 Scope와 풀을 확인한 뒤 활성화하고, Scope 정리는 닫은 뒤 풀을 해제한다
 
-아래 그림은 경로로 대여하는 `Global.Pool.Get`부터 `Global.Pool.Return`까지를 `PoolManager`, `GameObjectPool`, `PooledObject` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 그림은 경로로 대여하는 `Global.Pool.Get`부터 `Global.Pool.Return`까지를 `PoolManager`, `GameObjectPool`, `PooledObject` 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
 ![대여는 Scope와 풀을 확인한 뒤 활성화하고, Scope 정리는 닫은 뒤 풀을 해제한다](images/pool-system-1.svg)
 
@@ -37,8 +37,8 @@
 
 Scope 정리는 다음 순서로 진행한다.
 
-1. `ResourceScope.Dispose`는 토큰을 먼저 취소한다. 등록한 해제 콜백이 그 Scope의 풀을 해제해 대여 중인 객체는 `OnReturn` 뒤에, 쉬는 객체는 바로 파괴를 요청한다. 그다음 `ResourceManager`가 원본 리소스의 소유를 뗀다(`scope-order`).
-2. `SceneManager`는 씬 정지 직후 `ClearScope(scope)`를 호출한다. `ClearScope`는 Scope를 닫은 뒤 그 Scope의 풀을 해제하고, 닫힘 표시는 Scope가 실제로 해제될 때 지운다(`clear-scope`, `closed`). 이미 해제된 Scope면 닫지 않고 남은 풀만 정리한다.
+1. `ResourceScope.Dispose`는 토큰을 먼저 취소한다. 등록한 해제 콜백이 그 Scope의 풀을 해제해 대여 중인 객체는 `OnReturn` 뒤에, 쉬는 객체는 바로 파괴를 요청한다. 그다음 `ResourceManager`가 원본 리소스의 소유를 뗀다.
+2. `SceneManager`는 씬 정지 직후 `ClearScope(scope)`를 호출한다. `ClearScope`는 Scope를 닫은 뒤 그 Scope의 풀을 해제하고, 닫힘 표시는 Scope가 실제로 해제될 때 지운다. 이미 해제된 Scope면 닫지 않고 남은 풀만 정리한다.
 3. 종료 정리(`OnShutdown`)는 `Clear()`로 앱 Scope를 포함한 모든 풀을 해제한다.
 
 ## 호출자는 수명에 맞는 Scope로 대여하고 Global.Pool로 반납한다
@@ -64,32 +64,7 @@ Scope 정리는 다음 순서로 진행한다.
 
 ## PoolTests가 반납 실패 추적, Scope 격리, 닫힌 Scope 거부를 검사한다
 
-콘솔 테스트 `LifecycleTests`의 `PoolTests`는 제품의 `PoolManager`, `GameObjectPool`, `Pool`, `PooledObject`를 그대로 컴파일하고, Unity 객체와 Addressables만 스텁으로 바꿔 실행한다. 주요 시나리오는 다음과 같다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `parent` | `pool: parent and component hooks are prepared before use` | 자식 `OnGet` 전에 부모가 지정되고, 반납하면 `OnReturn` 뒤 비활성화되며 다시 대여하면 같은 컴포넌트를 쓴다 |
-| `get-fail` | `pool: get callback failure propagates and clear reclaims the item` | `OnGet` 실패가 전파되고 객체는 대여 중으로 남아 `Clear`가 회수한다 |
-| `return-fail` | `pool: return failure keeps item tracked while return all continues` | 반납에 실패한 객체가 대여 중으로 남고 `ReturnAll`은 나머지를 계속 반납한다 |
-| `return-throw` | `pool: single return failure propagates unchanged and is never handed out` | 반납 실패 예외가 그대로 전파되고 그 객체를 다시 내주지 않는다 |
-| `retry` | `pool: explicit return after a failure makes the item reusable` | 실패 뒤 반납이 성공하면 객체를 다시 쓴다 |
-| `clear-fail` | `pool: clear and dispose still destroy items whose return failed` | 반납에 실패한 객체도 `Clear`, `Dispose`가 파괴한다 |
-| `reentry` | `pool: callback reentry is rejected and the pool stays usable` | 콜백 안의 같은 풀 변경을 거부하고 풀은 계속 쓸 수 있다 |
-| `same-name` | `pool: renamed instances and same-name prefabs return to original owner` | 이름이 바뀐 인스턴스와 이름이 같은 원본이 각자의 풀로 반납된다 |
-| `dispose-reject` | `pool: rejected dispose keeps game object pool usable` | 콜백 재진입으로 거부된 해제는 풀과 Root를 남긴다 |
-| `dispose-fail` | `pool: failed dispose still destroys the game object pool root` | 해제 중 정리가 실패해도 Root를 파괴한다 |
-| `destroy` | `pool: explicit destroy removes active ownership` | `Destroy`가 대여 중인 객체를 풀에서 뺀다 |
-| `external-destroy` | `pool: external destroy notification removes borrowed tracking` | 직접 파괴된 대여 객체가 대여 목록에서 빠진다 |
-| `invalid-cached` | `pool: invalid cached item is discarded instead of reused` | 파괴된 쉬는 객체를 다시 내주지 않는다 |
-| `scopes` | `pool: scopes isolate instances while sharing original resource` | Scope마다 인스턴스는 따로, 원본 리소스는 함께 쓴다 |
-| `scope-order` | `pool: scope cleanup requests destruction before resource release` | Scope 해제가 원본 리소스 해제 전에 인스턴스 파괴를 요청한다 |
-| `load-cancel` | `pool: cancel during prefab loading creates no late instance` | 원본 로드 중 취소하면 늦은 인스턴스를 만들지 않는다 |
-| `shutdown` | `pool: shutdown permits returns but rejects new leases` | 종료 중 반납은 받고 새 대여는 거부한다 |
-| `clear-scope` | `pool: scope clear returns borrowed objects once and later scope disposal stays consistent` | `ClearScope`가 대여 객체를 한 번 반납하고 이후 Scope 해제가 반복하지 않는다 |
-| `closed` | `pool: cleared scope rejects new leases without creating a pool until disposal removes the mark` | 닫힌 Scope의 대여는 풀과 로드를 만들지 않고 거부되며, 해제가 닫힘 표시를 지운다 |
-| `clear-lease` | `pool: lease from a scope during its own clear is rejected and leaves nothing` | 자기 Scope 정리 중의 대여를 거부하고 남는 것이 없다 |
-
-`LifecycleTests`의 `Pool ReturnAll returns every item exactly once and supports reuse`는 `Pool<T>.ReturnAll`을, `ActorSkillTests`의 `pool: object return callback failure propagates unchanged and keeps the object borrowed`는 Actor 반납 실패를 확인한다. 씬 연동은 `SceneTests`의 `scenes: single transition returns scene pool objects at stop before unload and scope disposal`, `scenes: failed single and additive entry return scene pool objects once`, `scenes: manager shutdown returns scene pool objects while the pool manager is ready`가 확인한다. 콘솔 테스트 `SoundTests`는 실제 `PoolManager`로 `Sound pool scope release preserves unrelated pools`, `Canceled lifetime permits returns and rejects new pool gets`를 검사한다. Unity에서는 `ProjectTSamplePlayModeTests.P0FeatureSample`의 `actor` 검사 그룹이 반납한 인스턴스를 다음 스폰이 다시 쓰는지, `scene` 검사 그룹이 씬 전환 뒤 앱 Scope Actor가 남는지 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 반납 순서, 풀 생성, Scope 정리는 각각 한 함수에 있다
 

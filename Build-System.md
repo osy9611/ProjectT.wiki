@@ -29,7 +29,7 @@ Project J는 Jenkins로 Unity 플레이어만 빌드했다. Project T에서 Addr
 
 ## Jenkins 빌드는 인자 검사, 버전 적용, Addressables 빌드, 업로드, 플레이어 빌드 순서로 진행한다
 
-아래 두 그림은 Jenkins 빌드 한 번을 `Jenkinsfile`, `build.ps1`, `BuildMgr`, `AddressableBuild` 코드의 실행 순서대로 그렸다. 첫 그림은 Jenkins에서 버전 적용까지, 둘째 그림은 Addressables 빌드부터 종료까지다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 두 그림은 Jenkins 빌드 한 번을 `Jenkinsfile`, `build.ps1`, `BuildMgr`, `AddressableBuild` 코드의 실행 순서대로 그렸다. 첫 그림은 Jenkins에서 버전 적용까지, 둘째 그림은 Addressables 빌드부터 종료까지다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
 ![Jenkins 빌드는 인자 검사, 버전 적용, Addressables 빌드, 업로드, 플레이어 빌드 순서로 진행한다 1](images/build-system-1.svg)
 
@@ -70,25 +70,7 @@ Project J는 Jenkins로 Unity 플레이어만 빌드했다. Project T에서 Addr
 
 ## BuildFlow와 UploadFlow가 단계 순서와 실패 때 멈추는 위치를 검사한다
 
-콘솔 테스트 `RefactoringTests`의 `BuildFlow`(`run-build.ps1`로 실행)는 제품의 `BuildMgr`과 `AddressableBuild`를 그대로 컴파일하고, `AssetDatabase`, `AddressableAssetSettings`, `FirebaseUploader`, `BuildPipeline`, `EditorApplication.Exit`를 호출을 기록하는 대체물로 바꿔 실행한다. `UploadFlow`는 제품의 `FirebaseUploader`를 Firebase Storage 대체물과 함께 컴파일한다. 시나리오 이름은 테스트가 출력하는 TRACE 줄의 이름이다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `success` | `PreBuild/Success` | 프로필·빌더 활성화, Clean, 콘텐츠 빌드, 업로드, 플레이어 빌드, 삭제, `Exit(0)`이 순서대로 일어나고 단계마다 소요 시간을 기록한다 |
-| `exit-once` | 모든 `PreBuild/*` | `Exit`가 마지막에 한 번만 호출되고, 실패는 한 번만 기록되며, 삭제는 모든 단계가 성공했을 때만 일어난다 |
-| `version` | 모든 `PreBuild/*` | 앱 버전과 빌드 번호가 Addressables 빌드 전에 적용된다 |
-| `args-reject` | `Arguments/Defaults`, `Arguments/UnsupportedTarget`, `Arguments/InvalidTarget` | 타깃이 없거나 지원하지 않거나 잘못되면 버전 적용과 외부 작업 없이 `Exit(1)`로 끝난다 |
-| `args-missing` | `Arguments/MissingTarget`, `Arguments/MissingVersion`, `Arguments/MissingNumber` | 값 없이 끝난 인자가 `IndexOutOfRangeException`으로 기록되고 `Exit(1)`로 끝난다 |
-| `args-number` | `Arguments/NoVersion`, `Arguments/NoNumber`, `Arguments/ZeroNumber`, `Arguments/InvalidNumber` | 빈 버전, 빠진 빌드 번호, 0, 숫자가 아닌 빌드 번호를 외부 작업 전에 거부한다 |
-| `args-accept` | `Arguments/Repeated`, `Arguments/IOS` | 같은 인자를 여러 번 주면 마지막 값을 쓰고, iOS는 `Builds/IOS`로 플레이어를 빌드한다 |
-| `settings` | `PreBuild/NoSettings`, `PreBuild/NoProfile`, `PreBuild/NoBuilder`, `PreBuild/UnregisteredBuilder` | Firebase 설정이 없으면 콘텐츠 빌드, 업로드, 플레이어 빌드 전에 멈추고 예외로만 보고한다 |
-| `content` | `PreBuild/Addressables`, `PreBuild/ContentBuildError` | 콘텐츠 빌드 예외나 결과 `Error`가 업로드와 플레이어 빌드 전에 멈춘다 |
-| `upload-wait` | `PreBuild/PendingUpload`, `Upload/Pending`, `Upload/Success` | 업로드가 남아 있으면 `UploadFiles`가 끝나지 않고 플레이어 빌드, 삭제, `Exit`가 기다린다 |
-| `upload-fail` | `PreBuild/Upload`, `Upload/Failure` | 업로드 실패가 원래 예외로 전달되고 플레이어 빌드 전에 멈춘다 |
-| `player-fail` | `PreBuild/BuildThrow`, `PreBuild/BuildFailedReport` | 플레이어 빌드 예외와 `Succeeded`가 아닌 결과가 `Exit(1)`로 끝나고 로컬 번들을 지우지 않는다 |
-| 테스트 없음 | 없음 | Checkout, `build.ps1`의 인자 바인딩과 Unity 실행·종료 코드 전달, Jenkins 산출물 보관은 콘솔 테스트가 다루지 않는다 |
-
-실제 Firebase Storage 업로드는 검증 범위 밖이다. 배포 저장소가 S3로 바뀔 수 있어 실환경 업로드는 확인하지 않는다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 진입, 업로드 이후 흐름, Unity 실행은 각각 한 함수와 스크립트에 있다
 

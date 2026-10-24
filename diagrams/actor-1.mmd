@@ -1,10 +1,10 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    S1["대여, 설정 함수, Spawn() 상태 검사<br/>first-borrow · spawn-twice"]
-    S2["초기화 보정, OnInit<br/>base-awake · init-retry"]
-    S3["스폰 번호 증가, 스킬 등록 열기, OnEnter<br/>enter-fail · enter-enable"]
-    S4["활성화, 입력 컨텍스트 추가, Enable<br/>inactive-spawn · enable-fail"]
-    S5["Active, 프레임마다 스킬 틱, OnUpdate, OnLateUpdate<br/>tick-order"]
+    S1["대여, 설정 함수, Spawn() 상태 검사"]
+    S2["초기화 보정, OnInit"]
+    S3["스폰 번호 증가, 스킬 등록 열기, OnEnter"]
+    S4["활성화, 입력 컨텍스트 추가, Enable"]
+    S5["Active, 프레임마다 스킬 틱, OnUpdate, OnLateUpdate"]
     F1["거부<br/>상태는 그대로"]
     F2["OnInit 실패<br/>None 유지, 다음 Spawn()이 다시 초기화"]
     F3["진입 실패(EnterFailed)<br/>활성화·재스폰 거부, 반납이 정리"]

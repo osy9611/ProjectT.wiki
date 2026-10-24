@@ -25,7 +25,7 @@
 
 ## 로드는 Scope를 고른 뒤 리소스를 공유하고, Scope 해제는 취소 뒤 소유를 뗀다
 
-아래 두 그림은 `LoadResourceAsync`의 로드와 `ResourceScope.Dispose`의 Scope 해제를 코드의 호출 순서대로 그렸고, 왼쪽 줄이 정상 흐름, 점선으로 이은 오른쪽 상자가 그 단계에서 실패했을 때의 결과, 각 상자 아랫줄이 검증 절 표의 꼬리표다.
+아래 두 그림은 `LoadResourceAsync`의 로드와 `ResourceScope.Dispose`의 Scope 해제를 코드의 호출 순서대로 그렸다. 왼쪽 줄이 정상 흐름이고, 점선으로 이은 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
 ![로드는 Scope를 고른 뒤 리소스를 공유하고, Scope 해제는 취소 뒤 소유를 뗀다 1](images/resourcemanager-1.svg)
 
@@ -37,8 +37,8 @@
 - 캐시된 리소스가 요청한 타입의 파생 타입이면 같은 리소스를 쓴다. `SpriteAtlasResource`를 `LoadAndGet<SpriteAtlas>`로 읽는 경우다.
 - 호출자 토큰으로 대기를 취소해도 요청한 Scope는 `Owners`에 남고, 리소스는 그 Scope가 해제될 때 함께 정리된다.
 - 한 리소스의 해제가 실패해도 나머지 리소스는 해제하고, 예외를 모아 마지막에 던진다.
-- Single 씬 전환은 새 씬의 Scope를 `SetSceneScope`로 씬 Scope로 지정한 뒤 이전 씬들의 Scope를 해제하고 `UnloadUnusedAssetsAsync`를 기다린다. 씬 Scope 풀은 그보다 먼저 씬 정지 직후 정리된다(`scene-pool`). Additive 씬도 자기 Scope를 가지며 언로드할 때 해제된다.
-- 종료 정리(`OnShutdown`)는 로드한 Addressables 씬을 언로드하고 남은 Scope를 모두 해제한다. 앱 종료(`ApplicationExit`)에서는 씬 언로드를 건너뛴다(`scene-exit`).
+- Single 씬 전환은 새 씬의 Scope를 `SetSceneScope`로 씬 Scope로 지정한 뒤 이전 씬들의 Scope를 해제하고 `UnloadUnusedAssetsAsync`를 기다린다. 씬 Scope 풀은 그보다 먼저 씬 정지 직후 정리된다. Additive 씬도 자기 Scope를 가지며 언로드할 때 해제된다.
+- 종료 정리(`OnShutdown`)는 로드한 Addressables 씬을 언로드하고 남은 Scope를 모두 해제한다. 앱 종료(`ApplicationExit`)에서는 씬 언로드를 건너뛴다.
 
 ## 호출자는 수명에 맞는 Scope를 넘기고 실패를 예외로 받는다
 
@@ -63,37 +63,7 @@
 
 ## ResourceTests가 공유 로드, Scope 소유, 실패 전달을 검사한다
 
-콘솔 테스트 `LifecycleTests`의 `ResourceTests`는 제품의 `ResourceManager`, `Resource`, `ResourceBase`, `ResourceScope`, `SpriteAtlasResource`를 그대로 컴파일하고, Addressables와 Unity 씬 로드만 스텁으로 바꿔 실행한다. 아래 표는 `ResourceTests`의 모든 시나리오와 다른 테스트의 Scope 연동 시나리오다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `pre-canceled` | `resources: already canceled request does not start or retain a load` | 이미 취소된 요청은 로드를 시작하지 않고 리소스를 남기지 않는다 |
-| `reject` | `resources: foreign/disposed scopes, empty keys and incompatible types are rejected` | 다른 매니저의 Scope, 해제된 Scope, 빈 주소, 다른 타입을 거부한다 |
-| `share` | `resources: concurrent requests share one pending handle` | 동시 요청이 핸들 하나를 공유한다 |
-| `app-owner` | `resources: cache hit can add app ownership` | 캐시된 리소스에 앱 Scope 소유를 더할 수 있다 |
-| `derived` | `resources: derived resource is shared by raw and typed loads until last scope` | 파생 리소스 타입과 기본 타입 로드가 마지막 Scope까지 같은 리소스를 쓴다(`SceneContractTests`) |
-| `preload` | `preload: normal request shares handle and scope release owns cleanup` | preload와 일반 요청이 핸들을 공유하고 Scope 해제가 정리한다 |
-| `sync-join` | `resources: synchronous request joins pending async load` | 동기 요청이 진행 중인 비동기 로드에 합류한다 |
-| `cancel-one` | `resources: individual cancellation only cancels the waiter` | 호출자 토큰 취소는 그 대기만 끝낸다 |
-| `scene-reset` | `resources: scene reset cancels its waiter while app request survives` | 씬 Scope 교체는 씬 대기만 취소하고 앱 Scope 요청은 유지한다 |
-| `sprite-cancel` | `sprites: canceled scene waiter cannot create sprite while app waiter survives` | 취소된 씬 대기자는 스프라이트를 만들지 않고 앱 대기자는 남는다 |
-| `throw-start` | `resources: throwing load does not leave pending cache entry` | 로드 시작 중 예외가 나도 목록에 리소스를 남기지 않는다 |
-| `sync-throw` | `resources: exception during synchronous wait also settles existing async waiters` | 동기 대기 중 예외가 기존 비동기 대기자에게도 전달되고 핸들을 해제한다 |
-| `fail-retry` | `resources: failed shared load releases once and permits retry` | 공유 로드 실패 시 핸들을 한 번 해제하고 재시도를 허용한다 |
-| `fail-same` | `resources: completed failures throw consistently in sync and async APIs` | 완료된 실패를 동기·비동기 함수가 같은 예외로 던진다 |
-| `preload-fail` | `preload: failure releases handle and allows retry` | preload 실패가 핸들을 해제하고 재시도를 허용한다 |
-| `sprite-share` | `sprites: reuse per atlas and destroy after last owner before atlas release` | 아틀라스별 스프라이트를 재사용하고, 마지막 소유 Scope가 해제되면 아틀라스 해제 전에 파괴한다 |
-| `sprite-name` | `sprites: missing name is not cached and different names are separate` | 없는 이름은 캐시하지 않고 이름마다 따로 캐시한다 |
-| `disposed-read` | `resources: a resource released with its last scope stays done and rejects reads as disposed` | 마지막 Scope와 함께 해제된 리소스는 읽기를 `ObjectDisposedException`으로 거부한다 |
-| `shutdown` | `resources: shutdown cancels pending scopes and forbids subsequent loads` | 종료가 진행 중인 대기를 취소하고 이후 로드를 거부한다 |
-| `retain` | `resources: explicit scopes retain independently and dispose idempotently` | 명시 Scope가 따로 소유하고 두 번째 `Dispose`는 무시된다 |
-| `pool-order` | `pool: scope cleanup requests destruction before resource release` | Scope 해제 때 풀 객체 파괴가 리소스 해제보다 먼저다(`PoolTests`) |
-| `sprite-app` | `sprites: app ownership survives scene reset while scene sprite is destroyed` | 씬 Scope 교체 뒤 앱 Scope 스프라이트는 남고 씬 스프라이트는 파괴된다 |
-| `stale-op` | `resources: released pending operation cannot replace new scene cache` | 로드 중에 해제된 리소스의 늦은 완료가 새 요청의 캐시를 바꾸지 않는다 |
-| `scene-pool` | `scenes: single transition returns scene pool objects at stop before unload and scope disposal` | Single 전환이 언로드와 Scope 해제 전, 정지 직후에 씬 Scope 풀 객체를 반납한다(`SceneTests`) |
-| `scene-exit` | `scenes: application exit skips unloading loaded scenes while normal shutdown unloads them` | 앱 종료에서는 씬 언로드를 건너뛰고 일반 종료에서는 언로드한다 |
-
-원격 번들 경로는 `RefactoringTests`의 `Downloader`와 `FirebaseCache`가 다룬다. Unity에서는 `ProjectTSamplePlayModeTests.P0FeatureSample`의 `scene` 검사 그룹이 실제 씬 전환에서 앱 Scope Actor가 남고 씬 Scope Actor가 해제되는지 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## Scope 해제, 소유 해제, 실패 전달은 각각 한 함수에 있다
 

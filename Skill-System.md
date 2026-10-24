@@ -33,7 +33,7 @@
 
 ## 발동은 요청 검사, 판정, Activate와 Commit, 취소 확인 순서로 진행하고 효과는 적용의 역순으로 제거한다
 
-아래 두 그림은 `SkillAgent`, `SkillActionController`, `BaseSkillAction`, `EffectController`의 호출 순서대로 그렸다. 첫 그림은 스킬 발동과 종료, 둘째 그림은 효과와 Status의 적용, 틱, 제거, 스폰 종료의 정리다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다. 각 상자 아래 줄의 꼬리표는 검증 절 표의 꼬리표 열과 같고, 그 단계나 분기를 검사하는 시나리오를 가리킨다.
+아래 두 그림은 `SkillAgent`, `SkillActionController`, `BaseSkillAction`, `EffectController`의 호출 순서대로 그렸다. 첫 그림은 스킬 발동과 종료, 둘째 그림은 효과와 Status의 적용, 틱, 제거, 스폰 종료의 정리다. 왼쪽 줄이 정상 흐름이고, 오른쪽 상자는 그 단계에서 실패했을 때의 결과다.
 
 ![발동은 요청 검사, 판정, Activate와 Commit, 취소 확인 순서로 진행하고 효과는 적용의 역순으로 제거한다 1](images/skill-system-2.svg)
 
@@ -48,7 +48,7 @@
 - 활성 스킬은 그 스킬의 `CancelledByTags` 중 하나를 새로 얻거나, `CancelSkill`, Actor 비활성화, 스폰 종료의 정리로도 `Cancelled`로 끝난다.
 - `Activate()`나 `Commit()`이 예외를 던지면 상태를 되돌리는 catch가 없어 그 스킬은 반납 전까지 `Activating`으로 남는다.
 - 효과의 요청 검사는 등록이 열렸는지와 같은 Id가 이미 적용 중인지 확인한다. 같은 Id의 효과를 다시 적용하면 Status 확인부터 등록까지 건너뛰고 처음 정의의 중첩 정책(`Refresh`, `Ignore`, `Stack`)만 적용해 같은 핸들을 돌려준다. `Instant`는 등록하지 않으므로 Id가 0인 핸들을 돌려주고 제거 단계가 없다.
-- 제거는 만료, `RemoveEffect`, 스폰 종료의 정리가 모두 같은 제거 단계를 지나고 사유는 각각 `Expired`, `Removed`, `Released`다. 한 틱에 만료가 확정된 효과는 모두 목록에서 뗀 뒤 제거 콜백을 부른다. 만료 제거 콜백이 실패하면 남은 만료 효과는 다음 정리가 `Released`로 한 번 제거한다(`expire-fail`).
+- 제거는 만료, `RemoveEffect`, 스폰 종료의 정리가 모두 같은 제거 단계를 지나고 사유는 각각 `Expired`, `Removed`, `Released`다. 한 틱에 만료가 확정된 효과는 모두 목록에서 뗀 뒤 제거 콜백을 부른다. 만료 제거 콜백이 실패하면 남은 만료 효과는 다음 정리가 `Released`로 한 번 제거한다.
 - 스폰 종료의 `SkillAgent` 정리는 등록을 닫고, 효과를 `Released`로 제거하고, 활성 스킬을 취소한 뒤 태그 횟수를 이벤트 없이 비운다. 이어서 `Status` 정리가 값과 수정자를 이벤트 없이 비운다.
 - 효과 틱과 활성 스킬 `OnUpdate`는 Actor가 `Active`일 때만 돈다. 비활성 Actor의 효과 시간은 멈춘다.
 
@@ -89,47 +89,7 @@ AbilityTask, EffectSpec, 계층형 태그, 면역, 시전자별 중첩처럼 보
 
 ## SkillTests와 ActorSkillTests가 발동 판정과 효과 적용·제거를 검사한다
 
-콘솔 테스트 `SkillTests`는 제품의 `AbilitySystem` 전체와 `SkillAdapter`를 그대로 컴파일하고 테이블, `Global`, `ComBaseActor`를 스텁으로 바꿔 실행한다. `LifecycleTests`의 `ActorSkillTests`는 제품의 `ComBaseActor`, `PoolManager`와 스킬 시스템을 함께 컴파일해 Actor 생명주기 연동을 검사한다. 이름 앞의 `actor skill:`은 출력에 붙는 접두어다. 주요 시나리오는 다음과 같다.
-
-| 꼬리표 | 시나리오 | 확인하는 것 |
-| --- | --- | --- |
-| `closed` | `[M5 리뷰] 정리 중 효과 제거 콜백의 발동은 무시되고 비용·이벤트 없이 정리가 끝난다` | 등록이 닫힌 정리 중의 발동은 비용과 이벤트 없이 무시된다 |
-| `block-tag` | `[M3 능력] 스킬은 자기 BlockedTags로만 막히고 태그 없는 스킬은 스턴 중에도 발동한다` | 스킬은 자기 `BlockedTags`로만 막힌다 |
-| `blocked` | `[M5 이벤트] 막힌 발동(차단 태그·쿨다운·비용·이미 활성)은 알리지 않는다` | 차단 태그, 쿨다운, 비용 부족, 이미 활성인 발동은 이벤트를 내지 않는다 |
-| `cost` | `[M5 비용] 자원이 부족하면 발동·쿨다운·이벤트·차감이 없다` | 자원이 부족하면 발동, 쿨다운, 이벤트, 차감이 모두 없다 |
-| `commit` | `[M5 비용] 비용은 Activate 뒤 Commit에서 차감되고 자원이 비용과 같아도 발동한다` | 비용은 `Activate` 뒤 `Commit`에서 차감된다 |
-| `cooldown-rate` | `[P3 D-7] 쿨다운 감소율을 적용하고 1 이상은 0, Status 없는 Actor는 기본값이다` | `Commit`의 쿨다운이 감소율을 반영하고 1 이상은 0이 된다 |
-| `activate-throw` | 테스트 없음 | `Activate()`·`Commit()` 예외 뒤 스킬이 `Activating`으로 남는다 |
-| `cancel-after` | `[M5 이벤트] 발동 직후 취소 태그로 취소되면 발동·종료 모두 알리지 않는다` | 발동 직후 취소 태그로 취소된 발동은 쿨다운만 남기고 이벤트를 내지 않는다 |
-| `deactivate-during` | `[M5 리뷰] Activate 중 비활성화되면 발동 중인 스킬도 이벤트 없이 취소된다(첫 발동·목록에 남은 이전 항목)` | `Activate` 중 비활성화된 발동은 이벤트 없이 취소된다 |
-| `events` | `[M5 이벤트] 발동은 Activate·Commit 뒤에, 종료는 End에서 Completed로 알린다` | 발동 이벤트는 `Activate`·`Commit` 뒤에, 종료 이벤트는 `End()`에서 `Completed`로 나간다 |
-| `end-in-activate` | `[M5 이벤트] Activate 중 끝난 스킬은 발동 알림 뒤에 종료를 알린다(즉시형·Activate 중 취소)` | `Activate` 중 끝난 스킬의 종료 이벤트는 발동 이벤트 뒤에 나간다 |
-| `tag-in-handler` | `[M5 이벤트] 발동 알림에서 얻은 취소 태그는 그 스킬을 취소한다` | 발동 이벤트 핸들러가 얻은 취소 태그가 그 스킬을 취소한다 |
-| `cancel-once` | `[M5 이벤트] 태그·직접 취소·비활성화·정리 취소는 Cancelled로 한 번만 알린다` | 모든 취소 경로가 `Cancelled`로 한 번만 종료 이벤트를 낸다 |
-| `reactivate` | `[M5 리뷰] Activate 중 끝난 스킬을 발동 알림에서 다시 발동하면 무시되고 발동·종료가 한 쌍이며 종료 알림에서는 다시 발동된다` | 재발동은 `OnSkillEnded`에서만 되고 발동·종료가 한 쌍으로 남는다 |
-| `on-end` | `[M6 리뷰] OnEnd 중 같은 스킬의 재발동은 무시되어 발동·종료 순서가 유지된다` | `OnEnd` 중 재발동은 무시된다 |
-| `agent-reject` | `[반납 거부] 스킬·효과 호출 중(발동 조건, Activate, 발동 알림, 효과 적용·실행·제거, 갱신, 취소, 다른 대상 적용) Agent 정리는 예외이고 호출이 끝난 뒤에는 정리된다` | 호출 중 `SkillAgent.ReleaseInternal()`은 예외이고 호출이 끝나면 정리된다 |
-| `call-reject` | `actor skill: returning from a skill, effect or status callback is rejected, keeps the spawn and a return after the call releases once` | 스킬·효과·Status 콜백 안의 반납은 거부되고, 호출 뒤 반납은 한 번 정리한다 |
-| `closed-apply` | `[P1] 닫힌 SkillAgent는 GiveSkill/ApplyEffect를 거부한다` | 등록이 닫힌 `SkillAgent`는 `GiveSkill`과 `ApplyEffect`를 거부한다 |
-| `reapply` | `[M2 이벤트] Refresh·Ignore·Stack 재적용은 같은 핸들을 돌려주고 이벤트를 내지 않는다` | 같은 Id 재적용은 같은 핸들을 돌려주고 이벤트를 내지 않는다 |
-| `no-status` | `[P2b] Status 없는 Actor에 수정자 효과를 적용하면 예외이고 등록되지 않는다` | Status 없는 Actor에 수정자 효과를 적용하면 예외이고 등록되지 않는다 |
-| `no-resource` | `[M4 피해] 대상에 피해 자원이 정의되지 않았으면 아무것도 바꾸기 전에 예외다` | 피해 자원이 없으면 아무것도 바꾸기 전에 예외다 |
-| `behavior` | `[M2 동작] 팩토리는 적용마다 새 동작을 만들고 훅은 내장 효과 적용 뒤·되돌리기 전에 사유와 함께 호출된다` | `EffectBehavior`는 적용마다 새로 만들어지고 훅이 내장 처리 앞뒤 정해진 자리에서 불린다 |
-| `apply-fail` | `[정책] OnApply 실패는 전파되고 효과는 등록되지 않는다` | `OnApply` 실패는 전파되고 효과는 등록되지 않는다 |
-| `instant` | `[M2 Instant] 피해와 실행을 한 번만 하고 등록·핸들·이벤트·제거 콜백이 없다` | `Instant`는 한 번 실행하고 등록, 핸들, 이벤트, 제거 콜백이 없다 |
-| `period` | `[P1 시간] 주기 효과는 0부터 period마다 ticks회 실행 후 만료된다` | 주기 효과는 경과 0부터 주기마다 정해진 횟수만큼 실행한 뒤 만료된다 |
-| `catch-up` | `[P1 시간] 큰 deltaTime은 ticks 한도 안에서 한 번에 따라잡는다` | 밀린 실행은 한 틱에 몰아서 하되 횟수 한도를 넘지 않는다 |
-| `expire-order` | `[M2 만료 A] 같은 Tick의 만료는 목록 순서와 관계없이 같고 제거 콜백의 재적용은 새 적용이다` | 같은 틱의 만료 결과는 목록 순서와 관계없고, 제거 콜백의 재적용은 새로 적용된다 |
-| `remove` | `[M2 핸들] RemoveEffect는 Removed로 제거하고 수정자·태그를 되돌린다` | `RemoveEffect`는 `Removed`로 제거하고 수정자와 태그를 되돌린다 |
-| `tag-overlap` | `[P3 태그] 겹친 스턴은 마지막 스턴이 끝날 때 해제되고 이벤트는 0과 1 사이 전환에서만 발생한다` | 겹친 효과의 태그는 마지막 효과가 끝날 때 해제된다 |
-| `expire-fail` | `[M2 만료 A] 만료 제거 콜백이 실패하면 남은 만료 효과는 정리에서 Released로 한 번 제거된다` | 만료 제거 콜백 실패는 회수와 제거 이벤트 없이 전파되고, 남은 효과는 정리가 한 번 제거한다 |
-| `release-order` | `[계약] ReleaseInternal은 효과를 스킬보다 먼저 정리한다` | `SkillAgent` 정리는 효과를 스킬보다 먼저 제거한다 |
-| `module-order` | `actor skill: a stat effect raises the stat, pool return removes its modifier in the agent release before the status is cleared and a respawn starts clean` | 반납은 `Status`를 비우기 전에 `SkillAgent` 정리에서 수정자를 제거한다 |
-| `release-fail` | `actor skill: effect remove failure during return propagates unchanged, skips the status release and the release hook and dispose destroys without releasing` | 반납 중 `OnRemove` 실패는 그대로 전파되고 Status 정리와 `OnRelease`를 건너뛰며, 풀 정리는 다시 정리하지 않고 파괴한다 |
-| `respawn` | `actor skill: pool return removes every effect once before the release hook and a respawn starts with an empty agent` | 반납이 모든 효과를 한 번 제거하고 재스폰은 빈 `SkillAgent`로 시작한다 |
-| `source` | `[M6 출처] 적용 뒤 시전자의 스폰 번호가 바뀌면(반납·재스폰·파괴) 주기 피해의 source는 null이고 피해는 계속된다` | 시전자의 스폰 번호가 바뀌면 피해 공식의 source는 null이고 피해는 계속된다 |
-
-Unity에서는 `ProjectTSamplePlayModeTests.P0FeatureSample`의 `skill` 검사 그룹이 `SampleActor`의 스폰 스탯, 발동과 쿨다운, 버프, 스턴 차단·만료, 재스폰을 확인하고, `TurnBattleSample`이 `TurnUnit`의 수동 틱 경로를 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
+이 동작을 확인하는 콘솔 테스트와 Unity 테스트, 실행 방법은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
 ## 발동 판정, 효과 제거, 스폰 종료 정리는 각각 한 함수에 있다
 

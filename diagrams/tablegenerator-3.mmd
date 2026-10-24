@@ -1,15 +1,15 @@
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
-    R1["GetTableDatas 호출<br/>테스트 없음"]
-    R2["완료면 반환, 진행 중이면 함께 대기<br/>테스트 없음"]
-    R3["다국어 bytes 읽기<br/>테스트 없음"]
-    R4["테이블마다 역직렬화, Initialize<br/>round-trip · initialize · null-key"]
-    R5["SetUpRef로 참조 연결<br/>ref"]
-    R6["다국어와 테이블을 한 번에 교체<br/>테스트 없음"]
+    R1["GetTableDatas 호출"]
+    R2["완료면 반환, 진행 중이면 함께 대기"]
+    R3["다국어 bytes 읽기"]
+    R4["테이블마다 역직렬화, Initialize"]
+    R5["SetUpRef로 참조 연결"]
+    R6["다국어와 테이블을 한 번에 교체"]
     E1["취소, 또는 Initializing·Ready 아님<br/>예외, 로드 시작 안 함"]
     E3["리소스 로드 실패<br/>예외, 다음 호출이 다시 로드"]
     E4["빈 역직렬화, PK 중복, null 키, 참조 대상 없음<br/>InvalidOperationException, 교체 안 함"]
-    X["어느 단계에서든 매니저 종료<br/>기다리던 호출은 취소, 데이터는 비움<br/>테스트 없음"]
+    X["어느 단계에서든 매니저 종료<br/>기다리던 호출은 취소, 데이터는 비움"]
 
     R1 --> R2 --> R3 --> R4 --> R5 --> R6
     R1 -.-> E1
