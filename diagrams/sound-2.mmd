@@ -1,0 +1,28 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    P1["초기화, 전용 Scope와 풀을 만들고 음원을 미리 생성<br/>prewarm · pool-isolation"]
+    P2["PlayAt 작업 허용, 입력 검사<br/>stopped-spatial · spatial-invalid · pitch · volume-policy"]
+    P3["깨진 음원 회수, 가득 차면 끝난 음원 회수<br/>reclaim · reclaim-pause · pool-clear · deferred-clear"]
+    P4["빈 슬롯 확인<br/>capacity"]
+    P5["클립 로드, 풀에서 대여, 재생<br/>spatial-volume"]
+    P6["0.1초마다 끝난 음원 반납<br/>polling · completion · long-frame"]
+    P7["Single 전환이 StopAllSpatialSounds 호출<br/>scene-stop · return-slot · polling-reset"]
+    P8["매니저 종료, Clear 뒤 풀 Scope 해제<br/>spatial-clear · destroy-order"]
+    G2["false 또는 ArgumentOutOfRangeException<br/>클립을 로드하지 않는다"]
+    G4["false<br/>클립을 로드하지 않는다"]
+    G5["빈 경로, 로드 실패한 클립<br/>false, 슬롯을 차지하지 않는다"]
+    G8["음원 하나의 반납 실패<br/>대여된 채 남고 나머지를 정리한 뒤 예외를 모아 던진다<br/>failed-return"]
+
+    P1 --> P2 --> P3 --> P4 --> P5 --> P6 --> P7 --> P8
+    P2 -.-> G2
+    P4 -.-> G4
+    P5 -.-> G5
+    P8 -.-> G8
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class P1,P8 edge
+    class P2,P3,P4,P5,P6,P7 step
+    class G2,G4,G5,G8 fail

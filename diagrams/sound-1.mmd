@@ -1,0 +1,28 @@
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    S1["작업 허용 검사<br/>canceled · stopped-ignore"]
+    S2["fadeTime, pitch 검사<br/>invalid · pitch"]
+    S3["클립 로드<br/>BGM은 bgmScope, 나머지는 씬 Scope<br/>clip-scope"]
+    S4["채널의 이전 페이드 취소, 새 토큰 연결<br/>channel-local"]
+    S5["현재 배율에서 페이드아웃<br/>keep-gain · unscaled"]
+    S6["새 클립 재생, 페이드인<br/>same-bgm"]
+    S7["배율 1로 끝남<br/>volume"]
+    F1["무시<br/>인자도 검사하지 않는다"]
+    F2["ArgumentOutOfRangeException<br/>로드 전, 기존 페이드 유지"]
+    F3["빈 경로<br/>재생하지 않고 기존 페이드 유지"]
+    X["페이드 중 취소<br/>FX·UI는 씬 Scope 교체로도 취소된다<br/>Play, StopBgm, Clear도 그 채널에서 취소한다<br/>배율 1로 복원하고 마지막 요청만 남는다<br/>scene-fade · scene-restore · released-clip<br/>new-scene-fade · latest · stop-cancel"]
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7
+    S1 -.-> F1
+    S2 -.-> F2
+    S3 -.-> F3
+    S7 ~~~ X
+
+    classDef edge fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef fail fill:#FCEBEB,stroke:#A32D2D,color:#791F1F
+    classDef stop fill:#FFFFFF,stroke:#5F5E5A,color:#444441,stroke-dasharray:5 4
+    class S1,S7 edge
+    class S2,S3,S4,S5,S6 step
+    class F1,F2,F3 fail
+    class X stop
