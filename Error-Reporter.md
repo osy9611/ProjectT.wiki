@@ -1,109 +1,111 @@
 # Error Reporter
 
-<aside>
+오류는 `Global.LogException`, `Global.LogError`와 자동 수집 경로를 거쳐 정적 `ErrorReporter`의 큐에 들어간다. 어느 스레드에서 난 오류든 메인 스레드의 `Flush`가 지문으로 묶고 반복 전달을 제한한 뒤 교체할 수 있는 sink로 내보낸다. 한 오류는 큰 흐름의 경계에서 한 번만 보고된다.
 
-흩어져 있던 오류 출력 경로를 `Global.LogException` / `Global.LogError` 두 진입점과 정적 `ErrorReporter`로 모았다.
-어느 스레드에서 난 오류든 큐에 받아 메인 스레드에서 지문으로 묶고 반복을 제한한 뒤, 교체 가능한 sink(현재 로컬 파일)로 내보낸다.
+이 페이지는 오류 보고의 설계 이유와 게임 코드가 알아야 할 계약을 요약한다. 수집 경로별 형식, 지문 규칙, 스레드 모델, catch 위치 목록과 알려진 한계의 정본은 [오류 보고 문서](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md)이고, 오류 처리 규칙의 정본은 [AGENTS.md의 오류 처리](https://github.com/osy9611/ProjectT/blob/main/AGENTS.md#오류-처리)다.
 
-</aside>
+## 이전 구조는 오류를 문자열로 바꾸고 경로마다 따로 보고했다
 
-### 개요
+- `Global.LogException`이 예외를 문자열로 바꿔 `Debug.LogError`로 출력해서 예외 타입과 내부 예외 구조가 사라졌다.
+- `Global.Instance.LogError`는 인스턴스 메서드라 인스턴스가 없는 종료 중이나 소켓 스레드에서 NRE를 냈다. 소켓 코드의 `Console.WriteLine`은 Unity 빌드에서 출력되지 않았다.
+- 전역 예외 훅이 없어 Unity 콜백에서 빠져나간 예외와 외부 패키지의 `Debug.LogError`를 받을 곳이 없었다.
+- Actor, UI, Pool, 입력 경로마다 try/catch와 `ErrorCollector` 집계가 있어 같은 오류가 중간 계층과 경계에서 여러 번 보고될 수 있었다.
 
-| 항목 | 내용 |
-| --- | --- |
-| 진입점 | `Global.LogException(Exception)`, `Global.LogError(string)` (둘 다 static) |
-| 자동 수집 | Unity 콜백에서 빠져나간 예외, `Debug.LogError`·`LogException`·`LogAssert`, UniTask 미관찰 예외 |
-| 무시 | `OperationCanceledException`, 취소만 담긴 `AggregateException`, `Debug.Log`·`LogWarning` |
-| 집계 | 지문(예외 종류 + 첫 프로젝트 프레임) 단위로 묶고, 같은 지문은 1~5번째와 10·100·1000번째만 전달 |
-| sink | `FileErrorSink`: `persistentDataPath/ErrorReports/errors.log`, 1MB 넘으면 회전 |
-| 오류 처리 규칙 | catch는 큰 흐름의 경계에만 두고, 최종 보고는 이 진입점 또는 프레임워크 경계에서 한 번만 한다 |
+## 보고는 정적 ErrorReporter 하나로 모이고 sink만 바꿔 끼운다
 
-### 기존 문제
-
-| 문제 | 내용 |
-| --- | --- |
-| 예외 정보 손실 | `LogException`이 예외를 문자열로 바꿔 `Debug.LogError`로 출력했다. 타입과 내부 예외 구조가 사라졌다 |
-| 크래시 위험 | `Global.Instance.LogError`는 인스턴스 메서드라 종료 중이나 소켓 스레드에서 NRE를 냈다 |
-| 사라지는 오류 | 소켓 코드의 `Console.WriteLine`은 Unity 빌드에서 출력되지 않았다 |
-| 수집 범위 | 전역 예외 훅이 하나도 없어 Unity 콜백 예외, 외부 패키지의 `Debug.LogError`를 받을 지점이 없었다 |
-| 중복 보고 | Actor·UI·Pool·입력 경로마다 try/catch와 `ErrorCollector` 집계가 있어 같은 오류가 중간 계층과 경계에서 여러 번 보고될 수 있었다 |
-
-`ErrorCollector`를 확장해 보고 시스템으로 만드는 안도 검토했다. `ErrorCollector`는 실패를 모아 **다시 throw**하는 제어 흐름 도구라 여기서 보고하면 상위 경계에서 또 보고되고, 대부분의 오류 경로는 이곳을 지나지 않는다. 그래서 기각하고 최종 보고 경계에 붙였다.
-
-### 현재 구조
-
-```text
-Client/Assets/Script/Common/
-├─ Global.cs                 진입점 + 생명주기 연결
-│   ├─ LogException  ──► ErrorReporter.Report
-│   ├─ LogError      ──► Debug.LogError ──► 로그 훅이 수집
-│   ├─ Awake         ──► SetSinks(FileErrorSink)
-│   ├─ Update        ──► finally에서 Flush
-│   ├─ OnApplicationPause(true) ──► Flush
-│   └─ Shutdown      ──► finally에서 Flush → SetSinks()
-└─ ErrorReport/
-    ├─ ErrorReporter.cs   (static)    수집 큐 · 지문 집계 · sink 전달
-    ├─ ErrorEvent.cs      (struct)    오류 한 건 + 지문 계산
-    ├─ IErrorSink.cs      (interface) Write(묶음)
-    └─ FileErrorSink.cs   (class)     파일 기록 · 회전 · 일시적 I/O 복구
+```mermaid
+flowchart LR
+    P["아무 스레드<br/>LogException, 로그 훅, UniTask 미관찰 예외"] --> Q["ConcurrentQueue"]
+    Q --> F["메인 스레드 Flush<br/>지문 집계, 반복 제한"]
+    F --> S["IErrorSink.Write"]
+    S --> FS["FileErrorSink"]
 ```
 
-- **매니저가 아닌 정적 클래스**: 매니저는 Ready일 때만 `Global`로 조회되므로, 매니저로 만들면 초기화 실패와 종료 중 오류를 받을 수 없다.
-- **`LogError`가 `Debug.LogError`를 거치는 이유**: Unity가 로그에 붙여 주는 호출 위치 스택을 그대로 받기 위해서다.
-- **생산자·소비자 분리**: 생산자(아무 스레드)는 `ConcurrentQueue`에 넣기만 한다. 집계 사전, 파일 I/O, sink 호출은 메인 스레드의 `Flush`에서 프레임당 한 번 처리한다.
-
-### 핵심 계약·흐름
-
-**처리 순서**
-1. `Report`: null·OCE 무시 → 콘솔에 `Debug.LogException` 1회 → Aggregate는 내부 예외별로 같은 사건 id를 붙여 큐에 넣음
-2. 로그 훅: Exception/Error/Assert만 받고, `ErrorReporter` 자신이 쓴 콘솔 로그는 `[ThreadStatic] s_writing`으로 걸러 재수집하지 않음
-3. `Flush`: 시작 시점 개수만 꺼냄 → 지문 계산 → 횟수 집계 → 전달 대상이면 묶음에 추가 → sink마다 `Write(묶음)`
-
-**지문 규칙**
-
-| 대상 | 지문 |
+| 구성 요소 | 책임 |
 | --- | --- |
-| 예외 + 프로젝트 프레임 있음 | `Kind \| 첫 프로젝트 프레임` (메시지 제외: 같은 위치의 메시지만 다른 예외를 묶음) |
-| 로그, 또는 프레임 없음 | `Kind \| 메시지 첫 줄(연속 숫자 → #) \| 첫 프로젝트 프레임` |
+| `Global` | 공개 진입점 `LogException`·`LogError`를 제공한다. `Init`에서 sink를 지정하고, `Update`와 일시정지에서 `Flush`하고, `Shutdown`에서 종료 오류를 보고한 뒤 sink를 해제한다 |
+| `ErrorReporter` | 정적 클래스. 로그 훅과 UniTask 미관찰 예외 훅을 구독하고, 수집 큐, 지문별 횟수 집계, sink 전달을 맡는다. 호출할 수 있는 멤버는 모두 `internal`이다 |
+| `ErrorEvent` | 오류 한 건의 데이터와 지문 계산 |
+| `IErrorSink` | 전송 대상 계약. `Flush` 한 번에 묶음 하나를 `Write`로 받는다 |
+| `FileErrorSink` | `persistentDataPath/ErrorReports/errors.log`에 묶음을 한 번에 추가한다. 1MB를 넘으면 `errors.1.log`로 회전하고 일시적 I/O 오류를 스스로 복구한다 |
+| `ErrorCollector` | 보고하지 않는다. 여러 단계를 모두 실행해야 하는 정리 경로에서 예외를 모아 `AggregateException`으로 다시 던진다 |
 
-- `System.`, `Cysharp.`, `UnityEngine.`, `ProjectT.Global`, `ProjectT.ErrorReporter` 프레임은 건너뛴다.
-- 줄 번호는 유지하고, 빌드마다 바뀌는 IL 오프셋 `[0x…]`만 지운다.
+자동 수집 대상은 Unity 콜백에서 빠져나간 예외, `Debug.LogError`·`LogException`·`LogAssert`, UniTask 미관찰 예외다. `Debug.Log`와 `LogWarning`은 보고하지 않는다.
 
-**상한과 실패 처리**
+## 오류는 아무 스레드에서 큐에 들어가고 메인 스레드의 Flush가 sink로 보낸다
 
-| 항목 | 값·동작 |
+1. 앱 시작의 `SubsystemRegistration` 시점에 `ErrorReporter.ResetStatics`가 상태를 비우고 로그 훅과 UniTask 훅을 다시 구독한다. 이때부터 sink 없이 오류를 큐에 받는다.
+2. `Global.Init`이 `ErrorReporter.SetSinks`로 `FileErrorSink`를 지정한다. `SetSinks`는 추가가 아니라 교체다. 이어서 `InitializeAsync().Forget(LogException)`이 매니저 초기화를 시작하며, 초기화 실패는 이 Forget 경계에서 대기자 수와 관계없이 한 번 보고된다.
+3. `Report`는 아무 스레드에서 호출된다. null은 무시하고, 콘솔에 `Debug.LogException`을 한 번 쓰고, `AggregateException`은 내부 예외마다 같은 사건 id를 붙여 큐에 넣는다. 로그 훅은 Exception, Error, Assert만 받고 `ErrorReporter` 자신의 콘솔 출력은 다시 수집하지 않는다.
+4. 매 프레임 `Global.Update`가 매니저 갱신 뒤 finally에서 `Flush`를 호출한다. `Flush`는 시작 시점의 개수만 꺼내 지문별 횟수를 세고, 같은 지문은 1~5번째와 10의 거듭제곱 번째만 묶음에 넣어 sink마다 `Write`한다. 큐와 지문 종류의 상한은 각각 1000이다.
+5. sink가 예외를 던지면 그 sink를 세션 동안 목록에서 빼고 그 실패를 다시 보고한다. 실패는 다음 `Flush`에서 남은 sink로 전달된다.
+6. `OnApplicationPause(true)`도 `Flush`한다. 모바일은 백그라운드에서 종료 콜백 없이 프로세스가 끝날 수 있다.
+7. `Global.Shutdown`은 매니저 종료 오류를 모은 `AggregateException`을 catch에서 `LogException`으로 한 번 보고하고, finally에서 `Flush`한 뒤 `SetSinks()`로 sink를 해제한다.
+
+지문 규칙, 수집 경로별 `Kind`와 스택, 파일 형식과 회전 세부는 [오류 보고 문서의 지문은 예외를 위치로, 로그를 메시지와 위치로 묶는다](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md#지문은-예외를-위치로-로그를-메시지와-위치로-묶는다)와 [Global 생명주기가 sink 지정과 Flush 시점을 정한다](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md#global-생명주기가-sink-지정과-flush-시점을-정한다)를 따른다.
+
+## 게임 코드는 catch하지 않고 경계에서 Global.LogException으로 한 번 보고한다
+
+- 처리할 수 없는 예외는 catch하지 않고 호출자에게 전파한다. Actor 생명주기, 풀 Get/Return, 효과·스킬 등록, UI 표시 경로에는 롤백이나 집계용 catch를 두지 않는다.
+- 최종 보고는 경계에서 한 번 일어난다. 비동기 실행은 `Forget(Global.LogException)`, Unity 콜백에서 빠져나간 예외는 로그 훅, 관찰되지 않은 UniTask 예외는 UniTask 훅, 매니저 초기화와 종료 오류는 `Global`이 보고한다.
+- 예외를 잡고도 흐름을 이어가야 하는 경계에서만 catch 안에서 `Global.LogException`을 호출한다. `SceneManager`의 콜백형 `Transition`이 그 예다. 로그 후 계속 진행하거나 로그 후 다시 throw하지 않는다.
+- 정상 취소는 호출 지점에서 `SuppressCancellationThrow`나 `catch (OperationCanceledException) when (...)`으로 거른다. `Report`까지 온 `OperationCanceledException`은 예상하지 못한 취소로 보고된다.
+- 예외가 아닌 처리된 오류는 `Global.LogError`로 남긴다. 예외를 `ToString()`이나 스택 문자열로 `LogError`에 넘기지 않고 `Global.LogException`을 쓴다. `Console.WriteLine`은 쓰지 않는다.
+- `ErrorCollector`는 모아서 다시 던지기만 하고 보고하지 않는다. 보고는 상위 경계가 한다.
+- sink는 `Global.Init`의 `ErrorReporter.SetSinks` 호출 한 곳에서 지정한다. 새 sink는 `IErrorSink`를 구현하며, `Write`는 메인 스레드에서 호출되고 받은 묶음은 호출 뒤 재사용되므로 보관하지 않는다. 일시적 실패는 sink 안에서 복구하고, 밖으로 던진 예외는 그 sink를 세션 동안 제외시킨다.
+
+catch를 둘 수 있는 위치와 오류 보고 코드의 catch 목록은 [오류 보고 문서의 catch 위치와 보고 경계](https://github.com/osy9611/ProjectT/blob/main/Docs/error-reporting.md#catch-위치와-보고-경계)에 있다.
+
+## 보고를 매니저가 아닌 정적 클래스에 두고 집계를 메인 스레드로 모았다
+
+- **`ErrorReporter`는 매니저가 아니라 정적 클래스다.** 매니저는 Ready일 때만 `Global`로 조회되므로 매니저로 만들면 초기화 실패와 종료 중 오류를 받을 수 없다.
+- **생산자는 큐에 넣기만 하고 집계와 파일 I/O는 메인 스레드가 프레임당 한 번 한다.** Unity는 `logMessageReceivedThreaded`를 로그를 남긴 스레드에서 호출하고, `ContinueWith`처럼 스레드 풀에서 도는 코드도 로그를 남긴다. 집계 사전과 sink는 스레드에 안전할 필요가 없다.
+- **`Global.LogError`는 `Debug.LogError`를 거친다.** Unity가 로그에 붙이는 호출 위치 스택을 그대로 받기 위해서다. 직접 큐에 넣으면 호출 위치가 사라진다.
+- **`ErrorCollector`를 보고 시스템으로 키우지 않았다.** `ErrorCollector`는 실패를 모아 다시 던지는 제어 흐름 도구라 여기서 보고하면 상위 경계에서 또 보고된다. 대부분의 오류 경로는 이곳을 지나지도 않는다.
+- **같은 지문은 횟수만 세고 일부만 전달한다.** 매 프레임 터지는 오류가 sink를 채우지 않게 한다. 전달된 이벤트의 발생 순번으로 반복 규모가 남으므로 세션 종료 요약을 따로 만들지 않고, 크래시로 끝나도 그때까지의 규모가 기록된다.
+- **`SetSinks`는 추가가 아니라 교체다.** `Global`이 다시 생기거나 중복 인스턴스가 생겨도 sink가 겹치지 않는다.
+- **Firebase Analytics는 sink로 쓰지 않는다.** 이벤트 파라미터의 길이와 개수 제한 때문에 스택 트레이스를 담을 수 없다. 운영 sink는 아직 `FileErrorSink` 하나이고, 다음 sink 후보는 Crashlytics다.
+- **`Application.quitting`에서 한 번 더 `Flush`하지 않는다.** 늦게 온 오류는 프로세스 종료와 경쟁하므로 얻는 것이 적고 생명주기 연동만 늘어난다.
+
+## ErrorReporterTests가 집계, sink 격리, 보고 경계를 검사한다
+
+콘솔 테스트 `LifecycleTests`의 `ErrorReporterTests`는 제품의 `ErrorReport` 폴더 코드, `Global`, `ManagerHost`, `ErrorCollector`를 그대로 컴파일하고 Unity API만 스텁으로 바꿔 실행한다. 주요 시나리오는 다음과 같다.
+
+| 시나리오 | 확인하는 것 |
 | --- | --- |
-| 같은 지문 전달 | 1~5번째, 그다음 10·100·1000…번째만. 나머지는 횟수만 셈 |
-| 큐 상한 | 1000. 넘친 이벤트는 개수만 세고 다음 Flush에서 "N error events dropped" 1건으로 보고 |
-| 지문 종류 상한 | 1000. 이후 새 지문은 `Overflow` 한 칸에서 셈 |
-| sink 실패 | 해당 sink를 세션 동안 제거하고 실패를 다시 보고. 남겨 두면 자기 실패를 매 프레임 다시 받기 때문 |
-| 파일 I/O 일시 오류 | `FileErrorSink` 안에서 복구. 버린 묶음 수는 다음 기록 앞에 남김 |
+| `ErrorReporter: aggregate is split per inner with one event id and delivered once` | `AggregateException`을 내부 예외별로 나누고 같은 id로 한 번 전달하며 콘솔에는 한 번 쓴다 |
+| `ErrorReporter: cancellation that reaches the reporter is reported and null is ignored` | 보고 경계까지 온 취소는 보고하고 null은 무시한다 |
+| `ErrorReporter: own console writes are not recaptured while external Unity logs are` | 자신의 콘솔 출력은 다시 수집하지 않고 외부 로그는 수집한다. `LogError`의 지문은 호출 위치를 가리킨다 |
+| `ErrorReporter: unobserved UniTask exception is routed to the reporter` | UniTask 미관찰 예외가 보고된다 |
+| `ErrorReporter: hook fingerprints separate messages and source lines but not IL offsets` | 지문이 메시지와 줄을 구분하고 IL 오프셋은 무시한다 |
+| `ErrorReporter: repeated fingerprint is capped and the occurrence count stays visible` | 같은 지문의 반복 전달 제한과 발생 순번 |
+| `ErrorReporter: queue cap drops overflow and reports the dropped count` | 큐 상한을 넘은 이벤트를 버리고 개수를 보고한다 |
+| `ErrorReporter: distinct fingerprints beyond the cap share one bucket` | 지문 종류 상한 뒤 새 지문은 `Overflow` 한 칸에서 센다 |
+| `ErrorReporter: failing sink is removed without recursion and other sinks keep receiving` | 실패한 sink만 빠지고 실패가 순환하지 않는다 |
+| `ErrorReporter: Global.Update flushes even when a manager update throws` | 매니저 갱신이 예외를 던져도 `Flush`가 실행된다 |
+| `ErrorReporter: host shutdown errors are reported once` | 초기화 실패 정리와 종료 오류를 한 번만 보고한다 |
+| `ErrorReporter: initialization failure by cancellation exception reaches the caller` | 취소 예외로 인한 초기화 실패가 호출자에게 전달된다 |
+| `ErrorReporter: initialization failure by cancellation exception keeps its message` | 그 실패의 메시지가 보고에 남는다 |
+| `ErrorReporter: manager failing after shutdown during initialization is reported once` | 초기화 중 종료 뒤 늦게 실패한 매니저 오류를 한 번 보고한다 |
+| `ErrorReporter: initialization failure is reported once with {waiters} readiness waiters` | 준비 대기자가 0명, 1명, 3명일 때 모두 초기화 실패를 한 번만 보고한다 |
+| `ErrorReporter: recreated or duplicate Global does not duplicate sinks` | `Global` 재생성과 중복 인스턴스에서 sink가 겹치지 않는다 |
+| `FileErrorSink: rotates once at the size cap` | 크기 상한에서 파일을 한 번 회전한다 |
+| `FileErrorSink: keeps working after a transient IO failure` | 일시적 파일 잠금 뒤 복구하고 버린 묶음 수를 남긴다 |
 
-**오류 처리 규칙**
+Unity 테스트에는 `ErrorReporter` 전용 테스트가 없다. `ProjectTSamplePlayModeTests.P0FeatureSample`은 `scene` 검사 그룹의 의도한 전환 실패(겹친 요청, 진입 실패)가 `Global.LogException`으로 예외 로그를 남기는지 `LogAssert.Expect`로 확인하고, `console` 검사 그룹이 그 밖의 Error·Exception 로그가 없는지 확인한다. 실행 방법과 시스템별 테스트 목록은 [테스트 문서의 시스템별 테스트](https://github.com/osy9611/ProjectT/blob/main/Docs/testing.md#시스템별-테스트)에 있다.
 
-| 구분 | 규칙 |
-| --- | --- |
-| catch 허용 위치 | 앱·매니저 초기화와 종료, 씬 전환, Forget·공유 비동기 결과의 실패 전달, 외부 I/O 복구·재시도, 확인된 정상 취소 |
-| catch 금지 위치 | Actor 생명주기, 풀 Get/Return, 버프·스킬 등록, UI 표시. 롤백·집계 없이 그대로 전파 |
-| 부분 상태 방지 | 상태 변경을 먼저 끝내고 사용자 콜백은 마지막에 실행. 첫 예외는 원래 스택 그대로 전파 |
-| 실패한 객체 | try/finally 체인으로 이어서 정리하지 않고 `faulted`로 격리, 파괴할 때 정리 |
-| 최종 보고 | `Global.LogException` 또는 프레임워크 실행 경계에서 한 번. 로그 후 계속 진행·로그 후 rethrow 금지 |
+## 보고 진입, 반복 제한, 종료 보고는 각각 한 함수에 있다
 
-`ErrorReporter` 안의 catch도 이 규칙을 따른다. sink별 catch(최종 보고 경계)와 `FileErrorSink`의 일시적 I/O 오류 catch(외부 I/O 복구) 두 곳뿐이다.
-
-### 주요 코드
-
-`Report`: 아무 스레드에서 호출된다. 콘솔 출력은 한 번만 하고, Aggregate는 내부 예외별 이벤트로 나눈다.
+`ErrorReporter.Report()`는 아무 스레드에서 호출된다. 콘솔 출력은 한 번만 하고, `AggregateException`은 내부 예외마다 같은 사건 id를 붙여 나눈다.
 
 ```csharp
-// Client/Assets/Script/Common/ErrorReport/ErrorReporter.cs
 internal static void Report(Exception error)
 {
-    if (error == null || error is OperationCanceledException)
+    if (error == null)
         return;
 
     var id = Guid.NewGuid();
-    var inners = error is AggregateException aggregate ? aggregate.Flatten().InnerExceptions : null;    
+    var inners = error is AggregateException aggregate ? aggregate.Flatten().InnerExceptions : null;
     if (inners == null || inners.Count == 0)
     {
         WriteExceptionInternal(error);
@@ -111,23 +113,16 @@ internal static void Report(Exception error)
         return;
     }
 
-    if (AllCanceledInternal(inners))
-        return;
-
     // ErrorCollector가 묶은 오류는 내부 예외별 지문으로 나누고 같은 사건 id로 묶는다.
     WriteExceptionInternal(error);
     foreach (var inner in inners)
-    {
-        if (!(inner is OperationCanceledException))
-            EnqueueInternal(new ErrorEvent(id, inner.GetType().FullName, inner.Message, inner.StackTrace, inner));
-    }
+        EnqueueInternal(new ErrorEvent(id, inner.GetType().FullName, inner.Message, inner.StackTrace, inner));
 }
 ```
 
-반복 제한. 메인 스레드의 `Flush`에서만 호출된다.
+`ErrorReporter.AddToBatchInternal()`은 메인 스레드의 `Flush`에서만 실행되며 지문별 횟수를 세고 전달할 이벤트만 묶음에 넣는다.
 
 ```csharp
-// Client/Assets/Script/Common/ErrorReport/ErrorReporter.cs
 private static void AddToBatchInternal(in ErrorEvent error)
 {
     string fingerprint = error.MakeFingerprint();
@@ -141,60 +136,27 @@ private static void AddToBatchInternal(in ErrorEvent error)
 }
 ```
 
-진입점과 Flush 연결. 매니저 업데이트가 예외를 던져도 Flush는 실행된다.
+`Global.Shutdown()`은 매니저 종료 오류를 한 번 보고하고, 그 오류까지 기록한 뒤 sink를 해제한다.
 
 ```csharp
-// Client/Assets/Script/Common/Global.cs
-private void Update()
+public void Shutdown(ShutdownReason reason = ShutdownReason.Normal)
 {
-    // ...
+    if (!ReferenceEquals(s_instance, this))
+        return;
     try
     {
-        host?.Update(Time.deltaTime);
+        host.Shutdown(reason);
+    }
+    catch (Exception error)
+    {
+        LogException(error);
     }
     finally
     {
+        // 다음 Global이 sink를 새로 지정하므로 종료 오류까지 기록한 뒤 이 인스턴스의 sink를 해제한다.
         ErrorReporter.Flush();
+        ErrorReporter.SetSinks();
+        s_instance = null;
     }
 }
-// ...
-// 소켓 스레드와 인스턴스가 없는 종료 중에도 호출되므로 static이다.
-public static void LogError(string msg)
-{
-    Debug.LogError(MakeTimeStampLog($"[Global] {msg}", "ERROR"));
-}
-
-public static void LogException(Exception error)
-{
-    ErrorReporter.Report(error);
-}
 ```
-
-### 리팩토링 기록
-
-| 커밋 | 내용 |
-| --- | --- |
-| [`1341c56`](https://github.com/osy9611/ProjectT/commit/1341c564bb2bc94dfa13645fa719666019a343e4) | Actor·UI·Pool의 과도한 try/catch 제거 |
-| [`88d5259`](https://github.com/osy9611/ProjectT/commit/88d525965e9b749520612d381e739a90850b5c23) | `ErrorReporter`, `ErrorEvent`, `IErrorSink`, `FileErrorSink` 추가. `LogError`를 static으로, 전역 훅 연결 |
-| [`9be754d`](https://github.com/osy9611/ProjectT/commit/9be754d1b8f8849b1ff8848eca5d8ffc114e84bb) | 입력·Actor 경로의 `ErrorCollector`/`AggregateException` 집계 제거(새 catch 규칙 적용) |
-
-- 이후 Skill M2에서 정리 경로의 try/finally 체인을 `faulted` 격리로 바꿔 규칙을 마무리했다.
-- **Firebase Analytics를 전송 대상으로 쓰지 않음**: 이벤트 파라미터의 길이·개수 제한 때문에 스택 트레이스를 담을 수 없다. 같은 제품군의 Crashlytics가 맞는 도구라 다음 단계 sink로 남겼다.
-- **sink 교체 방식(`SetSinks`)**: 추가가 아닌 교체라서 Global이 다시 생성되거나 중복 인스턴스가 생겨도 sink가 중복되지 않는다.
-- **세션 종료 요약 없음**: 전달된 이벤트의 발생 순번(`Occurrence`)으로 반복 규모를 남겨, 크래시로 끝나도 그때까지의 규모가 기록된다.
-
-### 검증
-
-| 테스트 | 결과 (기록값) |
-| --- | --- |
-| `Tools/LifecycleTests` `ErrorReporterTests` 14개 | Aggregate 분리, OCE 무시, 재수집 방지, UniTask 훅, 지문 규칙, 반복 제한, 큐·지문 상한, sink 격리, Update 예외 중 Flush, 종료 오류 1회 보고, sink 중복 없음, 파일 회전, 일시적 잠금 복구. LifecycleTests 전체 246 통과 |
-
-- 미검증: 실제 Unity 스택의 지문, `logMessageReceivedThreaded`의 동기 호출 가정(Play Mode), 모바일 백그라운드 전환 시 Flush
-
-### 남은 과제
-
-- Crashlytics sink와 IL2CPP 심볼 업로드
-- 문맥 정보(씬, 빌드, 매니저 상태)와 Analytics 오류율 지표
-- Kind 이름 통일(`Report`는 전체 타입 이름, 로그 훅은 짧은 이름)
-- (선택) 서버 sink
-- catch 규칙 미적용 파일 정리: `UIBase.ReleaseInternal`, `UIContainer`, `SceneBase`의 Stopped 집계, `Managers/*`, `IResource.cs`
